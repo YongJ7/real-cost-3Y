@@ -38,7 +38,7 @@
     </nav>
   </div>
   <div class="wrap">
-    <p class="source-strip">출처: <a href="https://www.genrank.com/ko-kr" target="_blank" rel="noopener noreferrer">GenRank.com</a> (한국 인덱스 · 2026-12-27 주차)</p>
+    <p class="source-strip">출처: <a href="https://www.genrank.com/ko-kr" target="_blank" rel="noopener noreferrer">GenRank.com</a> (한국 인덱스 · 2026-12-27 주차) · <a href="https://www.genrank.com/ko-kr/c/products-health-monitors" target="_blank" rel="noopener noreferrer">가정용 건강 측정기기 순위</a> · <a href="https://www.genrank.com/ko-kr/c/products-electronics-printers" target="_blank" rel="noopener noreferrer">프린터 및 스캐너 순위</a> · <a href="https://www.genrank.com/ko-kr/c/products-health-contacts" target="_blank" rel="noopener noreferrer">콘택트렌즈 순위</a></p>
   </div>
 </header>
 <main id="main" class="wrap">
@@ -59,8 +59,8 @@
       <dt>통화·가격</dt><dd>대한민국 원(KRW) · 부가세 포함 · 배송비·쿠폰·카드 할인·이벤트 증정 미반영</dd>
       <dt>공식 출처</dt><dd>50건 — 모두 URL·확인일(2026-12-30)·근거 문구 기록</dd>
       <dt>검증</dt><dd>독립 재계산(<a href="../verify.py">verify.py</a>)으로 계산값 20개·순위표 4개·GenRank 순위·출처 50건 대조 — 오류 0건 · 경고 0건</dd>
-      <dt>사용 API</dt><dd>GenRank API v2: <span class="mono">GET /categories?language=ko</span> · <span class="mono">GET /categories/{key}/rankings?language=ko</span> · <span class="mono">GET /categories/{key}/history?language=ko</span> (한국 3개 카테고리, 최근 10~11주) — API 키는 저장소에 포함되지 않음</dd>
-      <dt>갱신 구조</dt><dd>수집 결과를 정적 JSON 스냅샷(<span class="mono">data/</span>)으로 저장하고 빌드 시 HTML에 주입. 사이트는 런타임에 외부 API를 호출하지 않습니다.</dd>
+      <dt>사용 API</dt><dd>GenRank API v2를 <span class="mono">fetch_genrank.py</span>가 <span class="mono">urllib.request</span>로 직접 호출: <span class="mono">GET /categories?language=ko&amp;limit=1000</span> · <span class="mono">GET /categories/{key}/rankings?language=ko</span> · <span class="mono">GET /categories/{key}/history?language=ko&amp;weeks=11&amp;top=15</span> (한국 3개 카테고리) — API 키는 금고·Repository secret의 <span class="mono">GENRANK_API_KEY</span> 환경변수에서만 읽고 저장소에 포함하지 않음</dd>
+      <dt>갱신 구조</dt><dd><span class="mono">python3 build.py --refresh</span> → <span class="mono">fetch_genrank.py</span>가 API v2 응답을 받아 <span class="mono">data/</span>의 JSON<small>(rank·hist·categories)</small>을 원자적으로 교체 → <span class="mono">build.py</span>가 정적 HTML 재생성. 주간 GitHub Actions(<span class="mono">.github/workflows/refresh-data.yml</span>, 매주 월요일 06:00 KST)가 같은 과정을 자동 실행·커밋합니다. 브라우저 런타임에는 API 키가 없어 사이트가 직접 외부 API를 호출하지 않습니다.</dd>
     </dl>
   </section>
 
@@ -591,9 +591,10 @@
         <p class="verdict" style="margin-top:14px">검증 결과: <b>오류 0건 · 경고 0건</b> (<span class="mono">data/tco_calc_results.json</span>의 <span class="mono">ok: true</span>).</p>
       </div>
       <div>
-        <p>빌드: <span class="mono">python3 build.py</span> → 정적 HTML·사이트맵·robots 생성(데이터는 <span class="mono">data/</span>의 JSON만 읽음).</p>
+        <p>빌드: <span class="mono">python3 build.py</span> → 정적 HTML·사이트맵·robots 생성(데이터는 <span class="mono">data/</span>의 JSON만 읽음). 갱신: <span class="mono">GENRANK_API_KEY=... python3 build.py --refresh</span> → <span class="mono">fetch_genrank.py</span>가 GenRank API v2를 호출해 <span class="mono">data/</span> 스냅샷을 다시 쓴 뒤 빌드.</p>
         <p>로컬 미리보기: <span class="mono">python3 -m http.server 8000</span> 후 <span class="mono">http://localhost:8000/</span>.</p>
-        <p>GenRank API v2 응답 스냅샷: <span class="mono">data/rank_products-*.json</span>(2026-12-27 주차 순위), <span class="mono">data/hist_products-*.json</span>(최근 10~11주 히스토리). API 키는 어디에도 저장되어 있지 않습니다.</p>
+        <p>GenRank API v2 응답 스냅샷: <span class="mono">data/rank_products-*.json</span>(2026-12-27 주차 순위), <span class="mono">data/hist_products-*.json</span>(최근 10~11주 히스토리), <span class="mono">data/categories_ko.json</span>(카테고리 목록). API 키는 어디에도 저장되어 있지 않으며 빌드가 키 접두사 패턴을 자동 검사합니다.</p>
+        <p>오류 처리: <span class="mono">fetch_genrank.py</span>는 HTTP 오류·빈 응답·형식 오류가 나면 그 파일의 기존 스냅샷을 그대로 두고 실패를 알립니다(종료코드 1). 사이트는 데이터가 비거나 계산이 실패하면 정적 기본 영수증을 유지한 채 안내 문구를 표시합니다.</p>
       </div>
     </div>
   </section>
@@ -613,7 +614,7 @@
   <section class="section" aria-labelledby="ai-title">
     <div class="section-head"><div><p class="section-label">AI TOOLS · AI 도구 사용 범위</p><h2 class="section-title" id="ai-title">AI 도구 사용 범위</h2></div></div>
     <ul class="principles">
-      <li><b>데이터 수집</b> — GenRank API v2는 로컬 서버 측 스크립트로만 호출하고(API 키는 저장소 밖 금고에 보관), 응답 스냅샷만 <span class="mono">data/</span>에 저장했습니다. 가격·교체 주기·출력매수는 2026-12-30에 공식 판매처·제조사 페이지를 직접 열어 기록했고, AI가 가격을 추정해 넣은 값은 없습니다.</li>
+      <li><b>데이터 수집</b> — GenRank API v2 호출은 <span class="mono">fetch_genrank.py</span>가 서버 측(빌드·GitHub Actions)에서 <span class="mono">urllib.request</span>로 수행하며(API 키는 저장소 밖 금고·Repository secret의 환경변수에만 보관), 응답 스냅샷을 <span class="mono">data/</span>에 저장합니다. 가격·교체 주기·출력매수는 2026-12-30에 공식 판매처·제조사 페이지를 직접 열어 기록했고, AI가 가격을 추정해 넣은 값은 없습니다.</li>
       <li><b>제작</b> — 정적 생성 스크립트(build.py)와 문구 초안은 AI 어시스턴트의 도움으로 작성했습니다. 화면의 모든 숫자는 <span class="mono">data/</span>의 JSON에서만 생성되며, 출처를 확인하지 못한 값은 0원으로 바꾸지 않고 null·“별도·미확인”으로 표기했습니다.</li>
       <li><b>검증</b> — 계산 결과는 독립 재계산 스크립트(verify.py)로 다시 대조했고 오류 0건을 확인했습니다.</li>
     </ul>

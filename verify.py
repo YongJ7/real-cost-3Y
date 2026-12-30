@@ -80,11 +80,18 @@ def main():
 
     # ---- 2) GenRank rank 파일 대조 ----------------------------------------
     rank_lookup = {}
+    weeks = set()
     for key, path in RANK_FILES.items():
         r = json.loads(path.read_text(encoding="utf-8"))
-        check(r["week_start"] == "2026-12-27", f"{key}: rank 파일 week_start != 2026-12-27")
+        weeks.add(r.get("week_start"))
         for item in r["rankings"]:
             rank_lookup[(key, item["rank"])] = item
+    check(len(weeks) == 1 and next(iter(weeks)) not in (None, ""), f"rank 파일 week_start가 서로 다릅니다: {sorted(str(w) for w in weeks)}")
+    rank_week = next(iter(weeks)) if len(weeks) == 1 else None
+    recorded_week = data["meta"].get("genrank_week_start")
+    fresh_week = rank_week != recorded_week  # 주간 갱신 후 새 주차 순위면 순위 변동은 허용하고 이름 존재만 확인
+    if fresh_week:
+        warnings.append(f"순위 스냅샷 주차({rank_week})가 가격 조사 때 기록한 주차({recorded_week})와 다릅니다 — 화면은 새 주차 순위를 반영합니다.")
 
     results = []
 
@@ -93,11 +100,14 @@ def main():
         for m in cat["models"]:
             gr = m["genrank"]
             where = f"{key} / {gr['name']}"
-            ref = rank_lookup.get((key, gr["rank"]))
-            check(ref is not None, f"{where}: rank {gr['rank']}가 rank 파일에 없음")
-            if ref:
-                for fld in ("id", "name", "slug", "score"):
-                    check(ref[fld] == gr[fld], f"{where}: genrank.{fld} 불일치 ({gr[fld]} vs {ref[fld]})")
+            if not fresh_week:
+                ref = rank_lookup.get((key, gr["rank"]))
+                check(ref is not None, f"{where}: rank {gr['rank']}가 rank 파일에 없음")
+                if ref:
+                    for fld in ("id", "name", "slug", "score"):
+                        check(ref[fld] == gr[fld], f"{where}: genrank.{fld} 불일치 ({gr[fld]} vs {ref[fld]})")
+            else:
+                check(any(it.get("name") == gr["name"] for (k2, _), it in rank_lookup.items() if k2 == key), f"{where}: 새 {rank_week} 순위에 모델 이름이 없음")
 
             if key == "products-health-monitors":
                 use(m.get("wear_days_source"), where)

@@ -38,7 +38,7 @@
     </nav>
   </div>
   <div class="wrap">
-    <p class="source-strip">출처: <a href="https://www.genrank.com/ko-kr" target="_blank" rel="noopener noreferrer">GenRank.com</a> (한국 인덱스 · 2026-12-27 주차)</p>
+    <p class="source-strip">출처: <a href="https://www.genrank.com/ko-kr" target="_blank" rel="noopener noreferrer">GenRank.com</a> (한국 인덱스 · 2026-12-27 주차) · <a href="https://www.genrank.com/ko-kr/c/products-health-monitors" target="_blank" rel="noopener noreferrer">가정용 건강 측정기기 순위</a> · <a href="https://www.genrank.com/ko-kr/c/products-electronics-printers" target="_blank" rel="noopener noreferrer">프린터 및 스캐너 순위</a> · <a href="https://www.genrank.com/ko-kr/c/products-health-contacts" target="_blank" rel="noopener noreferrer">콘택트렌즈 순위</a></p>
   </div>
 </header>
 <main id="main" class="wrap">
@@ -55,6 +55,7 @@
       <span>3년 = 1,095일 = 36개월</span>
       <span>통화 KRW · 부가세 포함</span>
     </div>
+    <p class="hero-note">GenRank 한국 인덱스는 매주 일요일 새 주차가 나옵니다. GitHub Actions 주간 작업(<span class="mono">python3 build.py --refresh</span>)이 <span class="mono">fetch_genrank.py</span>로 GenRank API v2를 다시 호출해 모든 영수증을 새 순위로 다시 계산합니다. 이번 주 순위: <a href="https://www.genrank.com/ko-kr/c/products-health-monitors" target="_blank" rel="noopener noreferrer">가정용 건강 측정기기</a> · <a href="https://www.genrank.com/ko-kr/c/products-electronics-printers" target="_blank" rel="noopener noreferrer">프린터 및 스캐너</a> · <a href="https://www.genrank.com/ko-kr/c/products-health-contacts" target="_blank" rel="noopener noreferrer">콘택트렌즈</a></p>
     <div class="share-row" style="max-width:320px">
       <button class="btn" id="share-btn" type="button">영수증 공유하기</button>
       <p class="share-msg" id="share-msg" role="status" aria-live="polite"></p>
@@ -93,7 +94,7 @@
         <p class="rc-note">43.6% 적습니다. 꾸러미(6개 ₩450,000)를 쓰면 ₩5,485,000까지 내려갑니다.</p>
         <p class="rc-cta">CGM 영수증 펼치기 →</p>
         <div class="barcode" aria-hidden="true"></div>
-        <p class="rc-foot">출처: GenRank.com (한국 인덱스 · 2026-12-27 주차) · 공식 판매가 2026-12-30 확인</p>
+        <p class="rc-foot">출처: <a href="https://www.genrank.com/ko-kr/c/products-health-monitors" target="_blank" rel="noopener noreferrer">GenRank.com (한국 인덱스 · 2026-12-27 주차)</a> · 공식 판매가 2026-12-30 확인</p>
       </a>
       <a class="receipt-card paper tilt-r" href="printer/">
         <div class="rc-top"><span>NO. PRN-02</span><span>2026-12-30</span></div>
@@ -118,7 +119,7 @@
         <p class="rc-note">월 300장이면 ₩340,760 vs ₩225,477 (+₩115,283). AI 1위 캐논 SELPHY CP1500은 포토프린터라 사진 월 20장 기준 별도 영수증(₩480,000)으로 분리했습니다.</p>
         <p class="rc-cta">프린터 영수증 펼치기 →</p>
         <div class="barcode" aria-hidden="true"></div>
-        <p class="rc-foot">출처: GenRank.com (한국 인덱스 · 2026-12-27 주차) · 공식 판매가 2026-12-30 확인</p>
+        <p class="rc-foot">출처: <a href="https://www.genrank.com/ko-kr/c/products-electronics-printers" target="_blank" rel="noopener noreferrer">GenRank.com (한국 인덱스 · 2026-12-27 주차)</a> · 공식 판매가 2026-12-30 확인</p>
       </a>
       <a class="receipt-card paper tilt-l" href="contacts/">
         <div class="rc-top"><span>NO. LEN-03</span><span>2026-12-30</span></div>
@@ -143,7 +144,7 @@
         <p class="rc-note">4.7배 차이. 주 1.5일 이상 착용하면 한달용이 더 저렴하고, 그보다 덜 쓰면 원데이가 이깁니다.</p>
         <p class="rc-cta">콘택트렌즈 영수증 펼치기 →</p>
         <div class="barcode" aria-hidden="true"></div>
-        <p class="rc-foot">출처: GenRank.com (한국 인덱스 · 2026-12-27 주차) · 공식 판매가 2026-12-30 확인</p>
+        <p class="rc-foot">출처: <a href="https://www.genrank.com/ko-kr/c/products-health-contacts" target="_blank" rel="noopener noreferrer">GenRank.com (한국 인덱스 · 2026-12-27 주차)</a> · 공식 판매가 2026-12-30 확인</p>
       </a>
     </div>
   </section>
@@ -201,7 +202,7 @@
     </div>
     <div class="two-col">
       <ol class="steps">
-        <li><b>AI 추천 순위</b> — GenRank.com API v2로 한국 인덱스 2026-12-27 주차 카테고리 순위와 최근 10~11주 히스토리를 받아왔습니다(방법론 v7.3).</li>
+        <li><b>AI 추천 순위</b> — <span class="mono">fetch_genrank.py</span>가 GenRank.com API v2(<span class="mono">/categories</span> · <span class="mono">/categories/{key}/rankings</span> · <span class="mono">/categories/{key}/history</span>)를 호출해 <span class="mono">data/</span> 스냅샷을 저장하고, <span class="mono">build.py</span>가 이를 정적 HTML로 만듭니다. 한국 인덱스 2026-12-27 주차 카테고리 순위와 최근 10~11주 히스토리(방법론 v7.3)이며, 주간 GitHub Actions(<span class="mono">build.py --refresh</span>)가 새 주차로 다시 받아 갱신합니다.</li>
         <li><b>공식 판매가·교체 주기</b> — 2026-12-30에 제조사·공식몰·공식 판매처 페이지를 직접 열어 가격, 사용일수, 출력매수를 확인했습니다. 출처 50건 모두 이 사이트에 링크돼 있습니다.</li>
         <li><b>3년 총비용(TCO)</b> — 3년(1,095일·36개월) 동안 필요한 센서·잉크·토너·렌즈·관리액 수량을 공식 가격으로 계산했습니다. 일시불 구입과 구독료는 섞지 않았고, 배송비·쿠폰·카드 할인은 반영하지 않았습니다.</li>
         <li><b>미확인 비용</b> — 공식 출처로 확인하지 못한 비용은 0원으로 적지 않고 “별도·미확인”으로 표시했습니다. 모든 계산은 독립 스크립트로 다시 대조했습니다(오류 0건).</li>
@@ -230,7 +231,7 @@
       <li><b>AI 서비스별 추천 비교·챗봇·검색창을 넣지 않았습니다.</b> GenRank.com 순위는 그대로 인용하고, 그 위에 공식 가격과 교체 주기만 계산했습니다.</li>
       <li><b>AI 추천 순위를 품질·판매 순위처럼 표현하지 않습니다.</b> GenRank.com 순위는 여러 AI 서비스가 같은 질문에 답한 내용을 점수화한 “AI 추천 지수”입니다.</li>
       <li><b>확인하지 못한 비용은 0원으로 처리하지 않습니다.</b> 금액이 null이면 “별도·미확인”으로 표시하고 그 사실을 함께 적습니다.</li>
-      <li><b>추적하지 않습니다.</b> 쿠키·분석 스크립트·광고가 없습니다. 사이트는 정적 HTML과 JSON 스냅샷만으로 동작하며 API 키가 포함되어 있지 않습니다.</li>
+      <li><b>추적하지 않습니다.</b> 쿠키·분석 스크립트·광고가 없습니다. 사이트는 정적 HTML과 JSON 스냅샷만으로 동작하며 API 키가 포함되어 있지 않습니다(API 호출은 저장소 밖 금고의 <span class="mono">GENRANK_API_KEY</span> 환경변수로 <span class="mono">fetch_genrank.py</span>가 빌드·주간 작업 때만 수행).</li>
     </ul>
   </section>
 </main>

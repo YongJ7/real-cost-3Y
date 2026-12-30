@@ -8,7 +8,7 @@ GenRank.com 개발·영상 공모전 2027(개발 트랙) 출품작입니다. Gen
 - 데이터 기준일: **2026-12-30** (GenRank 한국 인덱스 2026-12-27 주차, 방법론 v7.3)
 - 공식 출처: **50건** (모두 URL·확인일·근거 문구 기록)
 - 계산 범위: **3개 카테고리 · 15개 모델** — 연속혈당측정기(CGM) 4 · 프린터 6(문서 5 + 사진 1) · 콘택트렌즈 5
-- **API 키는 저장소 어디에도 없습니다.** 로컬 수집 단계에서 받은 API 응답 스냅샷(JSON)만 `data/`에 커밋했습니다.
+- **GenRank API v2를 직접 호출하는 코드가 이 저장소에 있습니다** — `fetch_genrank.py`가 `urllib.request`로 GenRank API v2(`/categories`, `/categories/{key}/rankings`, `/categories/{key}/history`)를 호출해 `data/` 스냅샷을 갱신하고, `python3 build.py --refresh`가 갱신 후 정적 HTML을 다시 만듭니다. **API 키는 저장소 어디에도 없으며** 환경변수 `GENRANK_API_KEY`(로컬 금고·GitHub Repository secret)에서만 읽습니다.
 
 ---
 
@@ -50,8 +50,9 @@ GenRank.com 개발·영상 공모전 2027(개발 트랙) 출품작입니다. Gen
 
 - `data/tco_verified_sources.json` — 공식 출처 **50건**(`sources`), 카테고리·모델별 가격/교체 주기/계산값, 요양비 참고, 계산 규칙. 수집·확인일 `2026-12-30`, 통화 KRW, 부가세 포함, 배송비·쿠폰 미반영.
 - `data/tco_calc_results.json` — 독립 재계산 검증 결과(`ok: true`, 경고 0건). 
-- `data/rank_products-{key}.json` — GenRank API v2 **2026-12-27 주차** 한국 인덱스 카테고리 순위(상위 15위, 이전 주차 순위·점수 포함).
+- `data/rank_products-{key}.json` — GenRank API v2 **2026-12-27 주차** 한국 인덱스 카테고리 순위(상위 50위, 이전 주차 순위·점수 포함).
 - `data/hist_products-{key}.json` — 최근 10~11주 순위 히스토리(스파크라인용).
+- `data/categories_ko.json` — `GET /categories?language=ko&limit=1000` 응답(전체 657개 카테고리 목록 스냅샷, `fetch_genrank.py`가 갱신).
 
 대상 카테고리 key:
 
@@ -64,25 +65,31 @@ GenRank 페이지 링크:
 - 한국 인덱스: <https://www.genrank.com/ko-kr>
 - 카테고리: `https://www.genrank.com/ko-kr/c/products-health-monitors` · `https://www.genrank.com/ko-kr/c/products-electronics-printers` · `https://www.genrank.com/ko-kr/c/products-health-contacts`
 
-### 사용한 GenRank API v2 경로
+### 사용한 GenRank API v2 경로 (실제 호출 코드: `fetch_genrank.py`)
 
-Base URL: `https://www.genrank.com/api/v2` · 인증: `Authorization: Bearer $GENRANK_API_KEY` (키는 **저장소 밖** 금고/환경변수에만 보관)
+Base URL: `https://www.genrank.com/api/v2` · 인증: `Authorization: Bearer $GENRANK_API_KEY` (키는 **저장소 밖** 금고/환경변수·GitHub Repository secret에만 보관)
 
 | 용도 | 경로 |
 | --- | --- |
-| 카테고리 트리 탐색(수집 단계) | `GET /categories?language=ko` |
-| 2026-12-27 주차 카테고리 순위 | `GET /categories/{key}/rankings?language=ko` |
+| 카테고리 목록 갱신 | `GET /categories?language=ko&limit=1000` |
+| 카테고리 순위 갱신 | `GET /categories/{key}/rankings?language=ko` |
 | 최근 10~11주 순위 히스토리 | `GET /categories/{key}/history?language=ko&weeks=11&top=15` |
 
+`fetch_genrank.py`가 위 3개 경로를 `urllib.request`로 실제 호출해 `data/categories_ko.json`·`data/rank_products-{key}.json`·`data/hist_products-{key}.json`을 원자적으로 다시 씁니다. HTTP 오류·빈 응답·형식 오류가 나면 그 파일의 기존 스냅샷을 그대로 두고 실패를 알립니다(종료코드 1). API 키는 어떤 로그·파일·오류 메시지에도 쓰지 않습니다.
+
 ```bash
-# 예시 — 키 값은 환경변수에서만 읽고, 어떤 파일에도 쓰지 않습니다
-curl -H "Authorization: Bearer $GENRANK_API_KEY" \
-  "https://www.genrank.com/api/v2/categories/products-health-monitors/rankings?language=ko"
-curl -H "Authorization: Bearer $GENRANK_API_KEY" \
-  "https://www.genrank.com/api/v2/categories/products-health-monitors/history?language=ko&weeks=11&top=15"
+# 로컬에서 갱신 + 빌드 (키 값은 환경변수에서만 읽고, 어떤 파일에도 쓰지 않습니다)
+GENRANK_API_KEY=... python3 build.py --refresh   # 내부에서 fetch_genrank.py 실행 → 정적 빌드
+python3 verify.py                               # 독립 재계산 검증
 ```
 
-> 주의: 이 저장소의 HTML/JS/JSON/빌드 스크립트 어디에도 API 키는 포함되어 있지 않습니다. `build.py`는 빌드 마지막에 키 접두사 패턴이 저장소에 없는지 자동 검사합니다. 사이트는 런타임에 GenRank API를 호출하지 않고 `data/` 스냅샷만 사용합니다.
+### 주간 자동 갱신 (`refresh-data.yml`)
+
+- `.github/workflows/refresh-data.yml`이 **매주 월요일 06:00 KST**(일요일 21:00 UTC — GenRank 한국 인덱스 주간 측정 직후)에 `python3 build.py --refresh`와 `python3 verify.py`를 실행하고, 바뀐 `data/`·HTML을 `main`과 `gh-pages`에 자동 커밋·푸시합니다.
+- GitHub 저장소의 **Repository secret** `GENRANK_API_KEY`를 넣어 두면 주간 작업이 새 주차 순위로 모든 영수증을 다시 계산합니다. `build.py`는 최신 주차(`week_start`)를 `data/rank_*.json`에서 읽어 화면 문구에 반영하고, 모델의 GenRank 순위·점수도 최신 순위 파일에서 다시 읽습니다.
+- 수동 실행: GitHub Actions 탭 → `GenRank 주간 순위 갱신` → `Run workflow`(`workflow_dispatch`).
+
+> 주의: 이 저장소의 HTML/JS/JSON/빌드 스크립트 어디에도 API 키는 포함되어 있지 않습니다. `build.py`는 빌드 마지막에 키 접두사 패턴과 (설정된 경우) 환경변수 키 값이 저장소 파일에 있는지 자동 검사합니다. 브라우저 런타임에는 API 키가 없어 사이트가 직접 외부 API를 호출하지 않고, 서버 측에서 API v2 응답을 받아 저장한 `data/` 스냅샷을 사용합니다.
 
 ---
 
@@ -91,6 +98,10 @@ curl -H "Authorization: Bearer $GENRANK_API_KEY" \
 ```bash
 # 1) 빌드 (정적 HTML·sitemap·robots·폰트 서브셋 생성, 비밀값 검사 포함)
 python3 build.py
+
+# 1-b) GenRank API v2 갱신 + 빌드 (환경변수 GENRANK_API_KEY 필요)
+#      내부에서 fetch_genrank.py가 API v2를 호출해 data/ 스냅샷을 갱신한 뒤 빌드합니다.
+python3 build.py --refresh
 
 # 2) OG 이미지(1200×630) 재생성 — Pillow + Noto CJK KR 필요
 python3 make_og.py
@@ -103,7 +114,9 @@ python3 -m http.server 8000
 # → http://localhost:8000/
 ```
 
-- `build.py`: `data/`의 JSON만 읽어 `index.html`, `cgm/index.html`, `printer/index.html`, `contacts/index.html`, `method/index.html`, `sitemap.xml`, `robots.txt`, `.nojekyll`을 생성하고, 쓴 글자만 모아 `assets/fonts/*.woff2`(Noto Serif/Sans/Mono CJK KR, OFL)를 서브셋합니다.
+- `fetch_genrank.py`: GenRank.com API v2를 `urllib.request`로 호출(`Authorization: Bearer $GENRANK_API_KEY`)해 `data/categories_ko.json`·`data/rank_products-*.json`·`data/hist_products-*.json`을 갱신합니다. 키가 없으면 명확한 오류로 종료(코드 2), HTTP 오류·빈 응답·형식 오류면 기존 스냅샷 보존 + 오류 안내(코드 1).
+- `build.py`: `data/`의 JSON만 읽어 `index.html`, `cgm/index.html`, `printer/index.html`, `contacts/index.html`, `method/index.html`, `sitemap.xml`, `robots.txt`, `.nojekyll`을 생성하고, 쓴 글자만 모아 `assets/fonts/*.woff2`(Noto Serif/Sans/Mono CJK KR, OFL)를 서브셋합니다. `--refresh`를 주면 `fetch_genrank.py`를 먼저 실행합니다(실패하면 기존 스냅샷으로 빌드하고 종료코드 1).
+- `.github/workflows/refresh-data.yml`: 매주 월요일 06:00 KST(일 21:00 UTC) 자동 실행 — `python3 build.py --refresh` → `verify.py` → 비밀값 누출 검사 → 변경 시 `main`·`gh-pages` 커밋·푸시.
 - `verify.py`: `data/tco_verified_sources.json`을 독립적으로 다시 계산해 저장된 calc 값·`tco_calc_results.json`(20행)·순위표 4개·GenRank 순위 파일(id·name·slug·score)·출처 50건의 URL·확인일·근거를 대조합니다.
 - 폰트 폴더가 다른 환경에서는 `RC_FONT_DIR=/path/to/fonts python3 build.py` (Serif/Sans/Mono CJK KR `.ttf` 3종과 `OFL.txt` 포함)로 지정하세요. 폰트가 없으면 서브셋을 건너뛰고 시스템 폰트로 폴백합니다.
 - `_qa/qa_check.py`: 로컬 HTTP 서버를 띄워 Playwright(Chromium headless)로 390×844·1280×800 스크린샷과 상호작용을 검증합니다(171개 체크). 실행에는 `playwright` 패키지와 Chromium이 필요합니다.
@@ -123,6 +136,7 @@ python3 _qa/qa_check.py     # 결과: 171/171 통과, 실패 0
   - 인라인 JSON을 깨뜨린 응답 → 안내 박스 + 정적 영수증 폴백 유지(콘솔 오류 0)
   - 5개 페이지 title 고유, meta description·canonical·OG·twitter 카드·JSON-LD, 내부 링크·OG 파일 존재
 - `build.py`: 비밀값 검사 **누출 0건**
+- `fetch_genrank.py` 실제 호출 검증(2026-12-30 12:45 KST): GenRank API v2로 7개 파일 갱신 성공 — `categories` 657개, 3개 카테고리 `rankings`(50위)·`history`(11/11/10주) 갱신, 기존 상위 15위 순위·점수 동일 확인, `verify.py` 오류 0·경고 0
 - 스크린샷·QA 결과: `_qa/` (아래 목록)
 
 `_qa/` 파일:
@@ -144,7 +158,7 @@ python3 _qa/qa_check.py     # 결과: 171/171 통과, 실패 0
 
 ## 5. AI 도구 사용 범위 (투명 기재)
 
-- **데이터 수집**: GenRank API v2는 로컬 서버 측 스크립트로만 호출했고(키는 저장소 밖 보관), 응답 스냅샷만 `data/`에 저장했습니다. 가격·교체 주기·출력매수는 2026-12-30에 공식 판매처·제조사 페이지를 직접 열어 기록했으며, AI가 가격을 추정해 넣은 값은 없습니다.
+- **데이터 수집**: GenRank API v2는 `fetch_genrank.py`가 서버 측(로컬 빌드·GitHub Actions)에서 `urllib.request`로 호출하고(키는 저장소 밖 금고·Repository secret 보관), 응답 스냅샷만 `data/`에 저장했습니다. 가격·교체 주기·출력매수는 2026-12-30에 공식 판매처·제조사 페이지를 직접 열어 기록했으며, AI가 가격을 추정해 넣은 값은 없습니다.
 - **제작**: 정적 생성 스크립트(`build.py`), 인터랙티브 스크립트(`assets/site.js`), 스타일(`assets/site.css`), 문구 초안은 AI 어시스턴트의 도움으로 작성했습니다. 화면의 모든 숫자는 `data/`의 JSON에서만 생성됩니다.
 - **검증**: 별도 재계산 스크립트(`verify.py`)와 헤드리스 브라우저 QA(`_qa/qa_check.py`)로 숫자·동작을 대조했습니다.
 
@@ -170,9 +184,9 @@ python3 _qa/qa_check.py     # 결과: 171/171 통과, 실패 0
 - **Printers (100 pages/month, documents):** Brother DCP-T730DW (AI #2) — ₩299,000 vs. Canon PIXMA G3910 (AI #9) — ₩189,000. Canon SELPHY CP1500 (AI #1) is a photo printer and is shown separately (20 photos/month — ₩480,000).
 - **Contact lenses (daily wear):** ACUVUE OASYS 1-Day (AI #1) — ₩2,628,000 vs. ACUVUE Vita monthly (AI #10) — ₩564,000. Break-even: ≥ 2 days/week; crossover at 1.5 days/week.
 
-Pages (`index.html`, `cgm/`, `printer/`, `contacts/`, `method/`) are pre-rendered with `build.py`; all core tables, numbers and source links are present in the initial HTML without JavaScript. Interactive sliders/toggles recompute TCO client-side from an inline JSON snapshot. Unverified costs are never entered as zero — they are marked “별도·미확인 (separate / unverified)” — e.g. the calibration meter and test strips for Barozen Fit. Every page cites “출처: GenRank.com (한국 인덱스 · 2026-12-27 주차)” at the top and bottom. No API key is contained in this repository; the API key prefix is scanned by `build.py` on every build.
+Pages (`index.html`, `cgm/`, `printer/`, `contacts/`, `method/`) are pre-rendered with `build.py`; all core tables, numbers and source links are present in the initial HTML without JavaScript. Interactive sliders/toggles recompute TCO client-side from an inline JSON snapshot. Unverified costs are never entered as zero — they are marked “별도·미확인 (separate / unverified)” — e.g. the calibration meter and test strips for Barozen Fit. Every page cites “출처: GenRank.com (한국 인덱스 · 2026-12-27 주차)” at the top and bottom. GenRank API v2 is called by `fetch_genrank.py` (`urllib.request`, `Authorization: Bearer $GENRANK_API_KEY` from the environment / GitHub secret); `python3 build.py --refresh` re-fetches the snapshots and rebuilds, and `.github/workflows/refresh-data.yml` repeats this every Monday 06:00 KST. No API key is contained in this repository; the API key prefix and value are scanned by `build.py` on every build.
 
-Reproduce: `python3 build.py && python3 verify.py`, then `python3 -m http.server 8000`. QA screenshots and automated browser checks live in `_qa/`.
+Reproduce: `python3 build.py && python3 verify.py` (or `python3 build.py --refresh` with `GENRANK_API_KEY` set to re-fetch from GenRank API v2 first), then `python3 -m http.server 8000`. QA screenshots and automated browser checks live in `_qa/`.
 
 ---
 
@@ -185,9 +199,11 @@ real-cost-3y/
 ├── printer/index.html    # 프린터 3년 영수증 (+ SELPHY 사진 별도 영수증)
 ├── contacts/index.html   # 콘택트렌즈 3년 영수증
 ├── method/index.html     # 계산식·출처 50건·한계·면책·AI 도구 사용 범위
-├── build.py              # 정적 생성 스크립트 (데이터 → HTML·sitemap·폰트 서브셋·비밀값 검사)
+├── build.py              # 정적 생성 스크립트 (데이터 → HTML·sitemap·폰트 서브셋·비밀값 검사, --refresh)
+├── fetch_genrank.py      # GenRank API v2 호출로 data/ 스냅샷 갱신 (키는 환경변수 GENRANK_API_KEY)
 ├── verify.py             # 독립 재계산 검증 스크립트
 ├── make_og.py            # OG 이미지(1200×630) 생성 (Pillow + Noto CJK KR)
+├── .github/workflows/refresh-data.yml  # 주간 자동 갱신 (매주 월요일 06:00 KST)
 ├── assets/
 │   ├── site.css, site.js, favicon.svg
 │   ├── og-image.png, og-cgm.png, og-printer.png, og-contacts.png
@@ -195,8 +211,9 @@ real-cost-3y/
 ├── data/                 # API 키 없는 정적 JSON 스냅샷
 │   ├── tco_verified_sources.json   # 공식 출처 50건 + 가격·주기·계산 규칙 (2026-12-30)
 │   ├── tco_calc_results.json       # 독립 재계산 검증 결과
-│   ├── rank_products-*.json        # GenRank 2026-12-27 주차 카테고리 순위
-│   └── hist_products-*.json        # 최근 10~11주 히스토리
+│   ├── rank_products-*.json        # GenRank 2026-12-27 주차 카테고리 순위 (상위 50위)
+│   ├── hist_products-*.json        # 최근 10~11주 히스토리
+│   └── categories_ko.json          # GenRank /categories?language=ko&limit=1000 응답
 ├── sitemap.xml, robots.txt, .nojekyll
 └── _qa/                  # QA 스크린샷(390×844 · 1280×800 · 조작 상태), qa_check.py, REPORT.md
 ```

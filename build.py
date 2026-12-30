@@ -2,11 +2,16 @@
 # -*- coding: utf-8 -*-
 """「고른 뒤 3년: 진짜 유지비 1위」 정적 사이트 빌드 스크립트.
 
-data/ 안의 검증 완료 스냅샷(GenRank API v2 응답 + 2026-12-30 공식 판매가 조사 결과)만 읽어
+data/ 안의 스냅샷(GenRank API v2 응답 + 2026-12-30 공식 판매가 조사 결과)을 읽어
 index.html / cgm/ / printer/ / contacts/ / method/ / sitemap.xml / robots.txt 를 만든다.
-API 키는 어디에도 사용하지 않는다(수집은 별도 로컬 단계에서 끝났고, 이 저장소에는 스냅샷만 있다).
 
-실행:  python3 build.py
+GenRank 순위 갱신은 fetch_genrank.py가 GenRank.com API v2를 직접 호출해
+data/rank_*.json · data/hist_*.json · data/categories_ko.json을 다시 쓰는 방식이다.
+API 키는 환경변수 GENRANK_API_KEY에서만 읽고 저장소·화면에는 남기지 않는다.
+
+실행:  python3 build.py            data/ 스냅샷으로 오프라인 빌드
+       python3 build.py --refresh  fetch_genrank.py로 GenRank API v2를 먼저 갱신하고 빌드
+       (주간 자동 갱신: .github/workflows/refresh-data.yml — 매주 월요일 06:00 KST)
 """
 import html
 import json
@@ -14,6 +19,7 @@ import math
 import os
 import re
 import string
+import subprocess
 import sys
 from pathlib import Path
 
@@ -25,7 +31,6 @@ SITE_URL = "https://yongj7.github.io/real-cost-3Y/"
 GENRANK_BASE = "https://www.genrank.com/ko-kr"
 GENRANK_CAT = GENRANK_BASE + "/c/"
 GENRANK_ENTITY = GENRANK_BASE + "/e/"
-WEEK = "2026-12-27"
 COLLECTED = "2026-12-30"
 SITE_NAME = "고른 뒤 3년: 진짜 유지비 1위"
 
@@ -95,6 +100,25 @@ SOURCES = DS["sources"]
 CATS = {c["key"]: c for c in DS["categories"]}
 RANKS = {k: load_json(f"rank_{k}.json") for k in CAT_KEYS}
 HIST = {k: load_json(f"hist_{k}.json") for k in CAT_KEYS}
+_WEEKS = sorted({str(RANKS[k].get("week_start")) for k in CAT_KEYS if RANKS[k].get("week_start")})
+WEEK = _WEEKS[-1] if _WEEKS else "2026-12-27"  # data/rank_*.json의 최신 측정 주차를 따른다
+
+
+def _apply_current_rankings():
+    """data/rank_*.json(최신 주차)의 순위·점수·id·slug를 모델 genrank에 반영한다(주간 갱신용)."""
+    for key in CAT_KEYS:
+        by_name = {r.get("name"): r for r in RANKS[key].get("rankings", [])}
+        for m in CATS[key]["models"]:
+            g = m["genrank"]
+            cur = by_name.get(g["name"])
+            if cur:
+                g["rank"] = cur["rank"]
+                g["score"] = cur["score"]
+                g["id"] = cur.get("id", g.get("id"))
+                g["slug"] = cur.get("slug", g.get("slug"))
+
+
+_apply_current_rankings()
 
 CGM_CAT = CATS["products-health-monitors"]
 PRINTER_CAT = CATS["products-electronics-printers"]
@@ -629,6 +653,12 @@ def site_header(root, active="", cat_key=None):
             f' \u00b7 <a href="{GENRANK_CAT}{cat_key}" target="_blank" rel="noopener noreferrer">'
             f'{esc(CATS[cat_key]["name_ko"])} 순위 전체 보기</a>'
         )
+    else:
+        # 메인·방법론 페이지에서도 카테고리별 GenRank 페이지로 바로 연결한다
+        cat_ext = " \u00b7 " + " \u00b7 ".join(
+            f'<a href="{GENRANK_CAT}{k}" target="_blank" rel="noopener noreferrer">{esc(CATS[k]["name_ko"])} 순위</a>'
+            for k in CAT_KEYS
+        )
     return f"""<body data-page="{active or 'home'}">
 <a class="skip" href="#main">본문으로 바로가기</a>
 <header class="site-head">
@@ -738,7 +768,7 @@ def build_landing():
         <p class="rc-note">{pct_cgm:.1f}% 적습니다. 꾸러미(6개 {krw(care['bulk_options'][0]['price_krw'])})를 쓰면 {krw(r_care_b['cost'])}까지 내려갑니다.</p>
         <p class="rc-cta">CGM 영수증 펼치기 →</p>
         <div class="barcode" aria-hidden="true"></div>
-        <p class="rc-foot">출처: GenRank.com (한국 인덱스 · {WEEK} 주차) · 공식 판매가 {COLLECTED} 확인</p>
+        <p class="rc-foot">출처: <a href="{GENRANK_CAT}products-health-monitors" target="_blank" rel="noopener noreferrer">GenRank.com (한국 인덱스 · {WEEK} 주차)</a> · 공식 판매가 {COLLECTED} 확인</p>
       </a>"""
 
     card_prn = f"""      <a class="receipt-card paper tilt-r" href="printer/">
@@ -764,7 +794,7 @@ def build_landing():
         <p class="rc-note">월 300장이면 {krw(t730_300['cost'])} vs {krw(g3910_300['cost'])} (+{krw(diff_prn_300)}). AI 1위 캐논 SELPHY CP1500은 포토프린터라 사진 월 20장 기준 별도 영수증({krw(r_photo['cost'])})으로 분리했습니다.</p>
         <p class="rc-cta">프린터 영수증 펼치기 →</p>
         <div class="barcode" aria-hidden="true"></div>
-        <p class="rc-foot">출처: GenRank.com (한국 인덱스 · {WEEK} 주차) · 공식 판매가 {COLLECTED} 확인</p>
+        <p class="rc-foot">출처: <a href="{GENRANK_CAT}products-electronics-printers" target="_blank" rel="noopener noreferrer">GenRank.com (한국 인덱스 · {WEEK} 주차)</a> · 공식 판매가 {COLLECTED} 확인</p>
       </a>"""
 
     card_len = f"""      <a class="receipt-card paper tilt-l" href="contacts/">
@@ -790,7 +820,7 @@ def build_landing():
         <p class="rc-note">{ratio_len:.1f}배 차이. 주 {w_star:.1f}일 이상 착용하면 한달용이 더 저렴하고, 그보다 덜 쓰면 원데이가 이깁니다.</p>
         <p class="rc-cta">콘택트렌즈 영수증 펼치기 →</p>
         <div class="barcode" aria-hidden="true"></div>
-        <p class="rc-foot">출처: GenRank.com (한국 인덱스 · {WEEK} 주차) · 공식 판매가 {COLLECTED} 확인</p>
+        <p class="rc-foot">출처: <a href="{GENRANK_CAT}products-health-contacts" target="_blank" rel="noopener noreferrer">GenRank.com (한국 인덱스 · {WEEK} 주차)</a> · 공식 판매가 {COLLECTED} 확인</p>
       </a>"""
 
     body = f"""{site_header(root, "", None)}
@@ -808,6 +838,7 @@ def build_landing():
       <span>3년 = 1,095일 = 36개월</span>
       <span>통화 KRW · 부가세 포함</span>
     </div>
+    <p class="hero-note">GenRank 한국 인덱스는 매주 일요일 새 주차가 나옵니다. GitHub Actions 주간 작업(<span class="mono">python3 build.py --refresh</span>)이 <span class="mono">fetch_genrank.py</span>로 GenRank API v2를 다시 호출해 모든 영수증을 새 순위로 다시 계산합니다. 이번 주 순위: <a href="{GENRANK_CAT}products-health-monitors" target="_blank" rel="noopener noreferrer">가정용 건강 측정기기</a> · <a href="{GENRANK_CAT}products-electronics-printers" target="_blank" rel="noopener noreferrer">프린터 및 스캐너</a> · <a href="{GENRANK_CAT}products-health-contacts" target="_blank" rel="noopener noreferrer">콘택트렌즈</a></p>
     <div class="share-row" style="max-width:320px">
       <button class="btn" id="share-btn" type="button">영수증 공유하기</button>
       <p class="share-msg" id="share-msg" role="status" aria-live="polite"></p>
@@ -882,7 +913,7 @@ def build_landing():
     </div>
     <div class="two-col">
       <ol class="steps">
-        <li><b>AI 추천 순위</b> — GenRank.com API v2로 한국 인덱스 {WEEK} 주차 카테고리 순위와 최근 10~11주 히스토리를 받아왔습니다(방법론 v{DS['meta']['genrank_methodology_version']}).</li>
+        <li><b>AI 추천 순위</b> — <span class="mono">fetch_genrank.py</span>가 GenRank.com API v2(<span class="mono">/categories</span> · <span class="mono">/categories/{{key}}/rankings</span> · <span class="mono">/categories/{{key}}/history</span>)를 호출해 <span class="mono">data/</span> 스냅샷을 저장하고, <span class="mono">build.py</span>가 이를 정적 HTML로 만듭니다. 한국 인덱스 {WEEK} 주차 카테고리 순위와 최근 10~11주 히스토리(방법론 v{DS['meta']['genrank_methodology_version']})이며, 주간 GitHub Actions(<span class="mono">build.py --refresh</span>)가 새 주차로 다시 받아 갱신합니다.</li>
         <li><b>공식 판매가·교체 주기</b> — {COLLECTED}에 제조사·공식몰·공식 판매처 페이지를 직접 열어 가격, 사용일수, 출력매수를 확인했습니다. 출처 {n_sources}건 모두 이 사이트에 링크돼 있습니다.</li>
         <li><b>3년 총비용(TCO)</b> — 3년(1,095일·36개월) 동안 필요한 센서·잉크·토너·렌즈·관리액 수량을 공식 가격으로 계산했습니다. 일시불 구입과 구독료는 섞지 않았고, 배송비·쿠폰·카드 할인은 반영하지 않았습니다.</li>
         <li><b>미확인 비용</b> — 공식 출처로 확인하지 못한 비용은 0원으로 적지 않고 “별도·미확인”으로 표시했습니다. 모든 계산은 독립 스크립트로 다시 대조했습니다(오류 0건).</li>
@@ -911,7 +942,7 @@ def build_landing():
       <li><b>AI 서비스별 추천 비교·챗봇·검색창을 넣지 않았습니다.</b> GenRank.com 순위는 그대로 인용하고, 그 위에 공식 가격과 교체 주기만 계산했습니다.</li>
       <li><b>AI 추천 순위를 품질·판매 순위처럼 표현하지 않습니다.</b> GenRank.com 순위는 여러 AI 서비스가 같은 질문에 답한 내용을 점수화한 “AI 추천 지수”입니다.</li>
       <li><b>확인하지 못한 비용은 0원으로 처리하지 않습니다.</b> 금액이 null이면 “별도·미확인”으로 표시하고 그 사실을 함께 적습니다.</li>
-      <li><b>추적하지 않습니다.</b> 쿠키·분석 스크립트·광고가 없습니다. 사이트는 정적 HTML과 JSON 스냅샷만으로 동작하며 API 키가 포함되어 있지 않습니다.</li>
+      <li><b>추적하지 않습니다.</b> 쿠키·분석 스크립트·광고가 없습니다. 사이트는 정적 HTML과 JSON 스냅샷만으로 동작하며 API 키가 포함되어 있지 않습니다(API 호출은 저장소 밖 금고의 <span class="mono">GENRANK_API_KEY</span> 환경변수로 <span class="mono">fetch_genrank.py</span>가 빌드·주간 작업 때만 수행).</li>
     </ul>
   </section>
 </main>
@@ -929,7 +960,27 @@ def build_landing():
 # ==========================================================================
 # 4. CGM (연속혈당측정기) 상세 페이지
 # ==========================================================================
+def next_actions_html(root, cat_key):
+    """영수증 아래 '결과 확인 후 바로 할 일'과 '매주 새 순위로 다시 비교' 안내 블록."""
+    cat_name = esc(CATS[cat_key]["name_ko"])
+    cat_url = GENRANK_CAT + cat_key
+    return f'''      <section class="ref-box next-box" id="next-actions" aria-labelledby="next-title">
+        <p class="section-label">NEXT · 결과 확인 후 바로 할 일</p>
+        <h2 class="ref-title" id="next-title">이 영수증을 보고 바로 할 세 가지</h2>
+        <ol class="steps">
+          <li><b>이 조건 그대로 저장·공유</b> — 위의 <b>영수증 공유하기</b> 버튼을 누르면 지금 설정(기간·조건·토글)이 그대로 담긴 링크가 복사됩니다. 저장해 두고 다음에 다시 열어 바로 비교하세요.</li>
+          <li><b>사기 전에 공식 판매가 한 번 더 확인</b> — 각 모델의 <b>계산식 · 공식 출처 · 교체 주기 펼치기</b>를 열면 제조사·공식몰·공식 판매처 링크가 있습니다. 가격은 {COLLECTED} 확인 기준이니 결제 직전에 판매처에서 다시 확인하세요.</li>
+          <li><b>매주 새 GenRank 순위로 다시 비교</b> — GenRank 한국 인덱스는 매주 새 주차가 나옵니다. 이 사이트는 주간 GitHub Actions가 <span class="mono">python3 build.py --refresh</span>(<span class="mono">fetch_genrank.py</span>)로 GenRank API v2를 다시 호출해 모든 영수증을 새 순위로 다시 계산합니다. 이번 주 순위는 <a href="{cat_url}" target="_blank" rel="noopener noreferrer">GenRank {cat_name} 순위 페이지</a>에서도 바로 볼 수 있습니다.</li>
+        </ol>
+        <p class="fine">※ 새 주차 갱신에 실패하거나 데이터가 비어 있으면 직전 주차 스냅샷을 그대로 유지하고, 화면에는 “데이터를 불러오지 못해 기본 조건(정적 영수증)을 그대로 보여드립니다”라는 안내가 표시됩니다.</p>
+      </section>
+
+
+'''
+
+
 def cgm_item_html(m, r, pos):
+
     g = m["genrank"]
     ref = rank_entry("products-health-monitors", g["name"])
     prev = ref["previous_rank"] if ref else None
@@ -1114,6 +1165,8 @@ def build_cgm():
         </ol>
         <p class="fine">* 바로잰 Fit의 3년 총비용은 센서 가격만 반영한 값입니다. 보정용 혈당측정기·혈당검사지 비용은 공식 출처로 확인되지 않아 <b>별도·미확인</b>으로 표시했습니다(0원이 아님).</p>
       </section>
+
+{next_actions_html(root, cat_key)}
 
       <section class="ref-box" aria-labelledby="benefit-title">
         <p class="section-label">REFERENCE · 건강보험 요양비 기준금액</p>
@@ -1395,6 +1448,8 @@ def build_printer():
           </details>
         </article>
       </section>
+
+{next_actions_html(root, cat_key)}
     </div>
   </div>
 </main>
@@ -1601,6 +1656,8 @@ def build_contacts():
         <p class="fine">* 한달용 3종의 관리액은 1병 = 1개월 가정으로 36개월 36병({krw(sol['cost_3y_krw'])})을 동일하게 가산했습니다(제조사 공식 사용기간 문구 미확인). 원데이 2종은 관리액 0원입니다. 렌즈는 난시·다공점 포함 구분 없이 근시용 공개 예약 판매가 기준입니다.</p>
       </section>
 
+{next_actions_html(root, cat_key)}
+
       <section class="ref-box" aria-labelledby="sol-title">
         <p class="section-label">ASSUMPTION · 관리액 가정</p>
         <h2 class="ref-title" id="sol-title">관리액 1병 = 1개월 가정</h2>
@@ -1695,7 +1752,7 @@ def build_method():
     title = "계산식·출처·한계 — 고른 뒤 3년: 진짜 유지비 1위 방법론"
     desc = (
         "3년 총비용(TCO) 계산식 4가지와 공식 출처 50건 전체 목록, 미확인·제외 항목, 한계와 면책, AI 도구 사용 범위. "
-        "GenRank.com 한국 인덱스 2026-12-27 주차 · 가격 2026-12-30 확인 · 독립 재계산 오류 0건."
+        f"GenRank.com 한국 인덱스 {WEEK} 주차 · 가격 2026-12-30 확인 · 독립 재계산 오류 0건."
     )
     ld = {
         "@context": "https://schema.org", "@type": "WebPage", "name": title, "description": desc,
@@ -1734,8 +1791,8 @@ def build_method():
       <dt>통화·가격</dt><dd>대한민국 원(KRW) · 부가세 포함 · 배송비·쿠폰·카드 할인·이벤트 증정 미반영</dd>
       <dt>공식 출처</dt><dd>{n_sources}건 — 모두 URL·확인일({COLLECTED})·근거 문구 기록</dd>
       <dt>검증</dt><dd>독립 재계산(<a href="../verify.py">verify.py</a>)으로 계산값 20개·순위표 4개·GenRank 순위·출처 {n_sources}건 대조 — 오류 0건 · 경고 0건</dd>
-      <dt>사용 API</dt><dd>GenRank API v2: <span class="mono">GET /categories?language=ko</span> · <span class="mono">GET /categories/{{key}}/rankings?language=ko</span> · <span class="mono">GET /categories/{{key}}/history?language=ko</span> (한국 3개 카테고리, 최근 10~11주) — API 키는 저장소에 포함되지 않음</dd>
-      <dt>갱신 구조</dt><dd>수집 결과를 정적 JSON 스냅샷(<span class="mono">data/</span>)으로 저장하고 빌드 시 HTML에 주입. 사이트는 런타임에 외부 API를 호출하지 않습니다.</dd>
+      <dt>사용 API</dt><dd>GenRank API v2를 <span class="mono">fetch_genrank.py</span>가 <span class="mono">urllib.request</span>로 직접 호출: <span class="mono">GET /categories?language=ko&amp;limit=1000</span> · <span class="mono">GET /categories/{{key}}/rankings?language=ko</span> · <span class="mono">GET /categories/{{key}}/history?language=ko&amp;weeks=11&amp;top=15</span> (한국 3개 카테고리) — API 키는 금고·Repository secret의 <span class="mono">GENRANK_API_KEY</span> 환경변수에서만 읽고 저장소에 포함하지 않음</dd>
+      <dt>갱신 구조</dt><dd><span class="mono">python3 build.py --refresh</span> → <span class="mono">fetch_genrank.py</span>가 API v2 응답을 받아 <span class="mono">data/</span>의 JSON<small>(rank·hist·categories)</small>을 원자적으로 교체 → <span class="mono">build.py</span>가 정적 HTML 재생성. 주간 GitHub Actions(<span class="mono">.github/workflows/refresh-data.yml</span>, 매주 월요일 06:00 KST)가 같은 과정을 자동 실행·커밋합니다. 브라우저 런타임에는 API 키가 없어 사이트가 직접 외부 API를 호출하지 않습니다.</dd>
     </dl>
   </section>
 
@@ -1808,9 +1865,10 @@ def build_method():
         <p class="verdict" style="margin-top:14px">검증 결과: <b>오류 0건 · 경고 0건</b> (<span class="mono">data/tco_calc_results.json</span>의 <span class="mono">ok: true</span>).</p>
       </div>
       <div>
-        <p>빌드: <span class="mono">python3 build.py</span> → 정적 HTML·사이트맵·robots 생성(데이터는 <span class="mono">data/</span>의 JSON만 읽음).</p>
+        <p>빌드: <span class="mono">python3 build.py</span> → 정적 HTML·사이트맵·robots 생성(데이터는 <span class="mono">data/</span>의 JSON만 읽음). 갱신: <span class="mono">GENRANK_API_KEY=... python3 build.py --refresh</span> → <span class="mono">fetch_genrank.py</span>가 GenRank API v2를 호출해 <span class="mono">data/</span> 스냅샷을 다시 쓴 뒤 빌드.</p>
         <p>로컬 미리보기: <span class="mono">python3 -m http.server 8000</span> 후 <span class="mono">http://localhost:8000/</span>.</p>
-        <p>GenRank API v2 응답 스냅샷: <span class="mono">data/rank_products-*.json</span>({WEEK} 주차 순위), <span class="mono">data/hist_products-*.json</span>(최근 10~11주 히스토리). API 키는 어디에도 저장되어 있지 않습니다.</p>
+        <p>GenRank API v2 응답 스냅샷: <span class="mono">data/rank_products-*.json</span>({WEEK} 주차 순위), <span class="mono">data/hist_products-*.json</span>(최근 10~11주 히스토리), <span class="mono">data/categories_ko.json</span>(카테고리 목록). API 키는 어디에도 저장되어 있지 않으며 빌드가 키 접두사 패턴을 자동 검사합니다.</p>
+        <p>오류 처리: <span class="mono">fetch_genrank.py</span>는 HTTP 오류·빈 응답·형식 오류가 나면 그 파일의 기존 스냅샷을 그대로 두고 실패를 알립니다(종료코드 1). 사이트는 데이터가 비거나 계산이 실패하면 정적 기본 영수증을 유지한 채 안내 문구를 표시합니다.</p>
       </div>
     </div>
   </section>
@@ -1830,7 +1888,7 @@ def build_method():
   <section class="section" aria-labelledby="ai-title">
     <div class="section-head"><div><p class="section-label">AI TOOLS · AI 도구 사용 범위</p><h2 class="section-title" id="ai-title">AI 도구 사용 범위</h2></div></div>
     <ul class="principles">
-      <li><b>데이터 수집</b> — GenRank API v2는 로컬 서버 측 스크립트로만 호출하고(API 키는 저장소 밖 금고에 보관), 응답 스냅샷만 <span class="mono">data/</span>에 저장했습니다. 가격·교체 주기·출력매수는 {COLLECTED}에 공식 판매처·제조사 페이지를 직접 열어 기록했고, AI가 가격을 추정해 넣은 값은 없습니다.</li>
+      <li><b>데이터 수집</b> — GenRank API v2 호출은 <span class="mono">fetch_genrank.py</span>가 서버 측(빌드·GitHub Actions)에서 <span class="mono">urllib.request</span>로 수행하며(API 키는 저장소 밖 금고·Repository secret의 환경변수에만 보관), 응답 스냅샷을 <span class="mono">data/</span>에 저장합니다. 가격·교체 주기·출력매수는 {COLLECTED}에 공식 판매처·제조사 페이지를 직접 열어 기록했고, AI가 가격을 추정해 넣은 값은 없습니다.</li>
       <li><b>제작</b> — 정적 생성 스크립트(build.py)와 문구 초안은 AI 어시스턴트의 도움으로 작성했습니다. 화면의 모든 숫자는 <span class="mono">data/</span>의 JSON에서만 생성되며, 출처를 확인하지 못한 값은 0원으로 바꾸지 않고 null·“별도·미확인”으로 표기했습니다.</li>
       <li><b>검증</b> — 계산 결과는 독립 재계산 스크립트(verify.py)로 다시 대조했고 오류 0건을 확인했습니다.</li>
     </ul>
@@ -1915,6 +1973,14 @@ def subset_fonts(text):
 
 
 def main():
+    refresh = "--refresh" in sys.argv[1:]
+    refresh_ok = True
+    if refresh:
+        print("GenRank API v2 갱신(fetch_genrank.py) — API 키는 환경변수 GENRANK_API_KEY에서만 읽습니다.")
+        rc = subprocess.run([sys.executable, str(BASE / "fetch_genrank.py")], cwd=str(BASE)).returncode
+        refresh_ok = rc == 0
+        if not refresh_ok:
+            print("[refresh] GenRank API 갱신 실패 — 기존 data/ 스냅샷을 그대로 사용해 빌드를 계속합니다.", file=sys.stderr)
     print("빌드 시작:", BASE)
     sizes = {}
     sizes["index.html"] = build_landing()
@@ -1935,24 +2001,28 @@ def main():
     ]
     print("폰트 서브셋:")
     subset_fonts(collect_chars(html_pages))
-    # 비밀값 검증 (API 키 접두사는 소스에 리터럴로 적지 않고 조합해 검사)
+    # 비밀값 검증 (API 키 접두사는 소스에 리터럴로 적지 않고 조합해 검사; 환경변수에 키가 있으면 그 값도 대조)
     needle = "gr" + "k_"
+    env_key = (os.environ.get("GENRANK_API_KEY") or "").strip()
+    scan_exts = (".html", ".js", ".css", ".json", ".xml", ".txt", ".md", ".py", ".yml", ".yaml")
     leak = []
     for p in list(BASE.rglob("*")):
-        if p.is_file() and p.suffix.lower() in (".html", ".js", ".css", ".json", ".xml", ".txt", ".md", ".py"):
-            if p.name == "build.py":
-                continue
-            try:
-                txt = p.read_text(encoding="utf-8", errors="ignore")
-            except Exception:
-                continue
-            if needle in txt:
-                leak.append(str(p.relative_to(BASE)))
-    print("비밀값 검사(API 키 접두사):", "누출 0건" if not leak else f"누출 발견! {leak}")
+        if not p.is_file() or p.suffix.lower() not in scan_exts:
+            continue
+        if ".git" in p.parts:
+            continue
+        try:
+            txt = p.read_text(encoding="utf-8", errors="ignore")
+        except Exception:
+            continue
+        hit = needle in txt or (bool(env_key) and len(env_key) >= 8 and env_key in txt)
+        if hit and "build.py" not in p.name:
+            leak.append(str(p.relative_to(BASE)))
+    print("비밀값 검사(API 키 접두사·환경변수 값):", "누출 0건" if not leak else f"누출 발견! {leak}")
     if leak:
         return 1
     print("빌드 완료.")
-    return 0
+    return 0 if refresh_ok else 1
 
 
 if __name__ == "__main__":
