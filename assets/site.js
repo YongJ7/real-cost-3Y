@@ -353,6 +353,7 @@
     return {
       ordered: ordered, winner: winner, ai: ordered[aiPos], aiPos: aiPos,
       cond: years + '년 \u00B7 꾸러미 ' + (bundle ? '적용' : '미적용'),
+      period: years + '년(' + RC3.fmt(years * 365) + '일) · 매일 연속 사용',
       query: 'y=' + years + (bundle ? '&bundle=1' : '')
     };
   }
@@ -366,6 +367,7 @@
     return {
       ordered: ordered, winner: ordered[0], ai: aiBest, aiPos: ordered.indexOf(aiBest),
       cond: '월 ' + RC3.fmt(monthly) + '장 \u00B7 동봉 잉크 ' + (deduct ? '차감' : '미차감'),
+      period: '3년(36개월) · 월 ' + RC3.fmt(monthly) + '장 × 36개월 = ' + RC3.fmt(monthly * 36) + '장',
       query: 'm=' + monthly + '&inc=' + (deduct ? '1' : '0')
     };
   }
@@ -383,6 +385,7 @@
     return {
       ordered: ordered, winner: ordered[0], ai: ordered[aiPos], aiPos: aiPos,
       cond: '주 ' + w + '일 \u00B7 ' + years + '년 \u00B7 관리액 ' + (solOn ? '포함' : '제외') + (bulk90On ? ' \u00B7 토탈원 90P' : ''),
+      period: years + '년(' + RC3.fmt(years * 365) + '일) · 주 ' + w + '일 착용' + (solOn ? ' · 관리액 포함' : ' · 관리액 제외') + (bulk90On ? ' · 토탈원 90P' : ''),
       query: 'w=' + w + '&y=' + years + '&sol=' + (solOn ? '1' : '0') + '&b90=' + (bulk90On ? '1' : '0')
     };
   }
@@ -561,17 +564,22 @@
   function receiptText(catLabel, s, data) {
     var lines = [];
     lines.push('\u25A0 고른 뒤 3년: 진짜 유지비 1위 \u2014 ' + catLabel);
-    lines.push('조건: ' + s.cond);
-    lines.push('GenRank 한국 인덱스 ' + data.week + ' 주차 \u00B7 공식 판매가 ' + data.collected + ' 확인');
+    if (data.hook) lines.push(data.hook);
+    lines.push('비교 제품: 진짜 1위 ' + (s.winner.m.display || s.winner.m.label) + ' vs AI 추천 1위 ' + (s.ai.m.display || s.ai.m.label));
     lines.push('진짜 유지비 1위: ' + s.winner.m.label + ' ' + RC3.krw(s.winner.r.cost) + ' (AI 추천 ' + s.winner.m.genrankRank + '위 \u00B7 점수 ' + RC3.dec(s.winner.m.score, 1) + ')');
     if (s.aiPos === 0) {
       lines.push('AI 추천 1위: ' + s.ai.m.label + ' \u2014 진짜 유지비 1위와 동일');
     } else {
-      lines.push('AI 추천 1위: ' + s.ai.m.label + ' ' + RC3.krw(s.ai.r.cost) + ' (' + (s.aiPos + 1) + '위) \u2192 차액 ' + RC3.krw(s.ai.r.cost - s.winner.r.cost) + ' \u00B7 같은 예산이면 ' + RC3.dec(s.ai.r.cost / s.winner.r.cost * 3, 1) + '년');
+      lines.push('AI 추천 1위: ' + s.ai.m.label + ' ' + RC3.krw(s.ai.r.cost) + ' (' + (s.aiPos + 1) + '위) \u2192 3년 차액 +' + RC3.krw(s.ai.r.cost - s.winner.r.cost) + ' \u00B7 같은 예산이면 ' + RC3.dec(s.ai.r.cost / s.winner.r.cost * 3, 1) + '년');
     }
+    lines.push('비교 기간: ' + s.period);
+    lines.push('조건: ' + s.cond);
+    lines.push('핵심 가정: ' + (data.assume || ''));
+    lines.push('기준일: ' + data.collected + ' \u00B7 GenRank 한국 인덱스 ' + data.week + ' 주차 · 공식 판매가 확인일');
     lines.push('순위: ' + s.ordered.map(function (it, i) { return (i + 1) + ') ' + it.m.label + ' ' + RC3.krw(it.r.cost); }).join(' \u00B7 '));
-    lines.push('출처: GenRank.com 한국 인덱스 ' + data.week + ' 주차 \u00B7 공식 판매가 ' + data.collected + ' 확인');
-    lines.push(location.href.split('#')[0]);
+    lines.push('출처: GenRank.com ' + (data.genrankUrl || 'https://www.genrank.com/ko-kr') + ' \u00B7 공식 판매가 ' + data.collected + ' 확인');
+    lines.push('라이브: ' + location.href.split('#')[0]);
+    if (data.disclaimer) lines.push('\u203B ' + data.disclaimer);
     return lines.join('\n');
   }
   function updateCta(catLabel, data, s) {
@@ -732,6 +740,8 @@
       });
 
       elYearsOut.textContent = years + '년 \u00B7 ' + RC3.fmt(days) + '일';
+      var cgmPeriod = document.getElementById('assume-period');
+      if (cgmPeriod) cgmPeriod.textContent = years + '년 = 365일 × ' + years + ' = ' + RC3.fmt(days) + '일 연속 사용·올림 계산 기준';
       insAdult.forEach(function (x) { x.textContent = RC3.krw(days * data.insurance.adult); });
       insMinor.forEach(function (x) { x.textContent = RC3.krw(days * data.insurance.minor); });
       insLabels.forEach(function (x) { x.textContent = years + '년(' + RC3.fmt(days) + '일)'; });
@@ -836,6 +846,8 @@
       });
 
       elMonthlyOut.textContent = '월 ' + RC3.fmt(monthly) + '장 \u00B7 3년 ' + RC3.fmt(monthly * 36) + '장';
+      var prnPeriod = document.getElementById('assume-period');
+      if (prnPeriod) prnPeriod.textContent = '3년 = 36개월 × 월 ' + RC3.fmt(monthly) + '장 = ' + RC3.fmt(monthly * 36) + '장 · 동봉 잉크 ' + (deduct ? '차감' : '미차감');
       presets.forEach(function (b) {
         b.setAttribute('aria-pressed', String(parseInt(b.getAttribute('data-preset'), 10) === monthly));
       });
@@ -958,6 +970,8 @@
 
       elWOut.textContent = '주 ' + w + '일 착용' + (w === 7 ? ' (매일)' : '');
       elYOut.textContent = years + '년 \u00B7 ' + RC3.fmt(days) + '일';
+      var lenPeriod = document.getElementById('assume-period');
+      if (lenPeriod) lenPeriod.textContent = years + '년 = ' + RC3.fmt(days) + '일 · 주 ' + w + '일 착용' + (w === 7 ? '(매일)' : '') + ' · 관리액 ' + (solOn ? '포함' : '제외') + (bulk90On ? ' · 토탈원 90P' : '');
 
       /* 손익분기: AI 1위 원데이(rank==1) vs 최저가 한달용 */
       var oasys = s.ai;

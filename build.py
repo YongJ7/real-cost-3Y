@@ -33,6 +33,9 @@ GENRANK_CAT = GENRANK_BASE + "/c/"
 GENRANK_ENTITY = GENRANK_BASE + "/e/"
 COLLECTED = "2026-12-30"
 SITE_NAME = "고른 뒤 3년: 진짜 유지비 1위"
+CGM_DISCLAIMER = "CGM은 의료기기이므로 가격 순위는 의학적 적합성·성능 순위가 아니며, 의료진 판단을 대신하지 않습니다."
+HOOK_CGM = "AI가 추천한 1위, 3년 뒤엔 꼴찌(최고가)"
+HOOK_NEUTRAL = "AI 추천 제품, 3년 총비용은 얼마나 다를까?"
 
 CAT_KEYS = ["products-health-monitors", "products-electronics-printers", "products-health-contacts"]
 
@@ -279,6 +282,19 @@ def item_move_html(cat_key, g):
     if hs["first_rank"] is not None:
         mv_txt += f" \u00b7 최근 {hs['n']}주 {hs['first_rank']}위 \u2192 {g['rank']}위 ({delta_ko(hs['first_rank'] - g['rank'])})"
     return badge, mv_txt
+
+
+def hook_text(ai_pos, n_rows):
+    """'AI가 추천한 1위, 3년 뒤엔 꼴찌(최고가)' 훅은 AI 추천 1위가 TCO 꼴찌(최고가)일 때만 쓴다.
+    지금은 4종 중 4위인 CGM만 해당하고, 프린터·콘택트렌즈는 중립 카피를 쓴다."""
+    if n_rows >= 2 and ai_pos == n_rows:
+        return HOOK_CGM
+    return HOOK_NEUTRAL
+
+
+def src_link(sid, text=None):
+    s = SOURCES[sid]
+    return f'<a href="{esc(s["url"])}" target="_blank" rel="noopener noreferrer">{esc(text or s["label"])}</a>'
 
 
 def official_links(cat_key, m):
@@ -982,6 +998,37 @@ def build_landing():
     len_ai_pos = next(i for i, (m, _) in enumerate(len_rows) if m is len_ai) + 1
     _, _, w_star = lens_breakeven(len_rows, 7, 3, True)
 
+    # 첫 화면 대표 숫자: 세 카테고리 기본 조건 중 최대 차액(AI 추천 1위 vs 진짜 유지비 1위).
+    diff_cgm_bundled = r_dex["cost"] - r_care_b["cost"]
+    hero_candidates = [
+        {"key": "cgm", "short": "CGM", "label": "연속혈당측정기(CGM) 3년", "diff": diff_cgm,
+         "ai": cgm_ai, "ai_cost": r_dex["cost"], "win": cgm_win, "win_cost": r_care["cost"]},
+        {"key": "printer", "short": "프린터", "label": "프린터 월 100장 3년", "diff": diff_prn_100,
+         "ai": prn_ai, "ai_cost": t730_100["cost"], "win": prn_win, "win_cost": g3910_100["cost"]},
+        {"key": "contacts", "short": "콘택트렌즈", "label": "콘택트렌즈 양안 매일 3년", "diff": diff_len,
+         "ai": len_ai, "ai_cost": r_oasys["cost"], "win": len_win, "win_cost": r_vita["cost"]},
+    ]
+    hero_top = max(hero_candidates, key=lambda x: x["diff"])
+    hero_alt = ""
+    if hero_top["key"] == "cgm" and cgm_bulks and diff_cgm_bundled > diff_cgm:
+        _b0 = cgm_bulks[0]
+        hero_alt = (
+            f'꾸러미({parse_pack_size(_b0["item"])}개 {krw(_b0["price_krw"])}) 할인을 쓰면 진짜 1위는 {krw(r_care_b["cost"])}, '
+            f'차액은 <b>+{krw(diff_cgm_bundled)}</b>까지 벌어집니다.'
+        )
+    elif hero_top["key"] == "printer" and diff_prn_300 > diff_prn_100:
+        hero_alt = f'월 300장이면 차액은 <b>+{krw(diff_prn_300)}</b>까지 벌어집니다.'
+    hero_others = " · ".join(
+        f'<span class="hd-amt">{o["short"]} +{krw(o["diff"])}</span>' for o in hero_candidates if o is not hero_top
+    )
+    hero_diff_html = f'''    <div class="hero-diff" id="hero-diff" role="group" aria-label="AI 추천 1위 대비 3년 총비용 최대 차액">
+      <p class="hd-label">AI 추천 1위 vs 진짜 유지비 1위 · 3년 총비용 최대 차액</p>
+      <p class="hd-num" aria-label="3년 총비용 최대 차액 {n_fmt(hero_top['diff'])}원"><span class="hd-sign">+</span><span class="hd-won">₩</span>{n_fmt(hero_top['diff'])}</p>
+      <p class="hd-sub">{hero_top['label']} · AI 1위 <b>{esc(hero_top['ai']['display_name_ko'])}</b> {krw(hero_top['ai_cost'])} → 진짜 1위 <b>{esc(hero_top['win']['display_name_ko'])}</b> {krw(hero_top['win_cost'])}</p>
+      <p class="hd-alt">{hero_alt}</p>
+      <p class="hd-others">다른 카테고리 3년 차액 — {hero_others}</p>
+    </div>'''
+
     # 카테고리별 주간 변동 요약
     weekly_cats = [
         ("products-health-monitors", "cgm/", "CGM 영수증"),
@@ -1028,9 +1075,12 @@ def build_landing():
     n_models = len(CGM_MODELS) + len(PRINTER_ALL) + len(CONTACT_MODELS)
     n_sources = len(SOURCES)
 
-    card_cgm = f"""      <a class="receipt-card paper tilt-l" href="cgm/">
+    card_cgm = f"""      <article class="receipt-card paper tilt-l">
+        <a class="rc-hit" href="cgm/" aria-label="연속혈당측정기(CGM) 3년 영수증 펼치기"></a>
         <div class="rc-top"><span>NO. CGM-01</span><span>{COLLECTED}</span></div>
         <p class="rc-cat">가정용 건강 측정기기 · 연속혈당측정기(CGM) · 3년(1,095일)</p>
+        <p class="rc-assume"><b>기준일 {COLLECTED}</b> · 1,095일 연속 사용·올림 · 10~15일 교체 · 비급여 공식 판매가 · 공식 출처: {src_link('s_caresens_price', '케어센스몰')} · <a href="{GENRANK_CAT}products-health-monitors" target="_blank" rel="noopener noreferrer">GenRank.com</a></p>
+        <p class="rc-hook{' rc-hook-alert' if cgm_ai_pos == len(cgm_rows) else ''}">{HOOK_CGM if cgm_ai_pos == len(cgm_rows) else HOOK_NEUTRAL}</p>
         <p class="rc-week"><span>이번 주 변동</span> {esc(weekly_summary_text('products-health-monitors'))}</p>
         <hr class="cutline">
         <div class="rc-block">
@@ -1053,11 +1103,15 @@ def build_landing():
         <p class="rc-cta">CGM 영수증 펼치기 →</p>
         <div class="barcode" aria-hidden="true"></div>
         <p class="rc-foot">출처: <a href="{GENRANK_CAT}products-health-monitors" target="_blank" rel="noopener noreferrer">GenRank.com (한국 인덱스 · {WEEK} 주차)</a> · 공식 판매가 {COLLECTED} 확인</p>
-      </a>"""
+        <p class="rc-med">의료기기 안내 — {CGM_DISCLAIMER}</p>
+      </article>"""
 
-    card_prn = f"""      <a class="receipt-card paper tilt-r" href="printer/">
+    card_prn = f"""      <article class="receipt-card paper tilt-r">
+        <a class="rc-hit" href="printer/" aria-label="프린터 3년 영수증 펼치기"></a>
         <div class="rc-top"><span>NO. PRN-02</span><span>{COLLECTED}</span></div>
         <p class="rc-cat">프린터 및 스캐너 · 문서 프린터 · 월 100장 × 36개월 = 3,600장</p>
+        <p class="rc-assume"><b>기준일 {COLLECTED}</b> · 월 100장×36개월=3,600장 · 동봉 잉크 차감 · 4색 문서 기준 · 공식 출처: {src_link('s_g3910_body', '컴퓨존 판매가')} · <a href="{GENRANK_CAT}products-electronics-printers" target="_blank" rel="noopener noreferrer">GenRank.com</a></p>
+        <p class="rc-hook">{HOOK_NEUTRAL}</p>
         <p class="rc-week"><span>이번 주 변동</span> {esc(weekly_summary_text('products-electronics-printers'))}</p>
         <hr class="cutline">
         <div class="rc-block">
@@ -1080,11 +1134,14 @@ def build_landing():
         <p class="rc-cta">프린터 영수증 펼치기 →</p>
         <div class="barcode" aria-hidden="true"></div>
         <p class="rc-foot">출처: <a href="{GENRANK_CAT}products-electronics-printers" target="_blank" rel="noopener noreferrer">GenRank.com (한국 인덱스 · {WEEK} 주차)</a> · 공식 판매가 {COLLECTED} 확인</p>
-      </a>"""
+      </article>"""
 
-    card_len = f"""      <a class="receipt-card paper tilt-l" href="contacts/">
+    card_len = f"""      <article class="receipt-card paper tilt-l">
+        <a class="rc-hit" href="contacts/" aria-label="콘택트렌즈 3년 영수증 펼치기"></a>
         <div class="rc-top"><span>NO. LEN-03</span><span>{COLLECTED}</span></div>
         <p class="rc-cat">콘택트렌즈 · 양안 매일 착용 · 3년(1,095일) · 관리액 포함</p>
+        <p class="rc-assume"><b>기준일 {COLLECTED}</b> · 양안 1,095일 · 한달용 매월 교체 · 관리액 1병=1개월 · 공개 예약 판매가 · 공식 출처: {src_link('s_vita', '다비치마켓')} · <a href="{GENRANK_CAT}products-health-contacts" target="_blank" rel="noopener noreferrer">GenRank.com</a></p>
+        <p class="rc-hook">{HOOK_NEUTRAL}</p>
         <p class="rc-week"><span>이번 주 변동</span> {esc(weekly_summary_text('products-health-contacts'))}</p>
         <hr class="cutline">
         <div class="rc-block">
@@ -1107,7 +1164,7 @@ def build_landing():
         <p class="rc-cta">콘택트렌즈 영수증 펼치기 →</p>
         <div class="barcode" aria-hidden="true"></div>
         <p class="rc-foot">출처: <a href="{GENRANK_CAT}products-health-contacts" target="_blank" rel="noopener noreferrer">GenRank.com (한국 인덱스 · {WEEK} 주차)</a> · 공식 판매가 {COLLECTED} 확인</p>
-      </a>"""
+      </article>"""
 
     quick_box = f'''  <section class="quick-box paper" id="quick" aria-labelledby="quick-title">
     <div class="quick-head">
@@ -1188,6 +1245,7 @@ def build_landing():
     <p class="kicker">GENRANK.COM 개발·영상 공모전 2027 출품작 · 데이터 기준일 {COLLECTED}</p>
     <h1>AI가 1위로 추천해 준 제품,<br>3년 내내 내 지갑에서도 <em>진짜 1위</em>일까?</h1>
     <p class="deck">GenRank.com의 AI 추천 순위에 <strong>공식 판매가·교체 주기·소모품 비용</strong>을 붙여 3년 총비용(TCO)을 다시 계산했습니다. 세 장의 영수증에서 순위가 뒤집혔습니다.</p>
+{hero_diff_html}
 {quick_box}
     <p class="hero-note">※ GenRank.com 순위는 AI 서비스가 추천한 정도를 집계한 순위로, 제품의 품질이나 판매량 순위가 아닙니다.</p>
     <div class="meta-strip">
@@ -1587,6 +1645,10 @@ def cgm_js_data():
         "prevWeek": PREV_WEEK,
         "collected": COLLECTED,
         "daysPerYear": 365,
+        "hook": hook_text(next(i for i, (m, _) in enumerate(cgm_rank([(x, cgm_calc(x, 3, False)) for x in CGM_MODELS])) if m is ai_top(CGM_MODELS)) + 1, len(CGM_MODELS)),
+        "assume": "1년 = 365일 · 센서 10~15일 교체 · 필요 센서 ⌈사용일수 ÷ 교체일수⌉ 올림 · 비급여 공식 판매가(요양비 미차감) · 바로잰 Fit 보정비 별도·미확인",
+        "disclaimer": CGM_DISCLAIMER,
+        "genrankUrl": GENRANK_CAT + "products-health-monitors",
         "models": models,
         "insurance": {
             "adult": INS["daily_benchmark_krw"]["type1_all_others"],
@@ -1624,11 +1686,19 @@ def build_cgm():
     r_baro = cgm_calc(by_name["바로잰 Fit"], 3, False)
     diff = r_ai["cost"] - r_win["cost"]
 
-    title = f"연속혈당측정기(CGM) 3년 영수증 — AI 1위 {ai_m['display_name_ko']} vs 진짜 1위 {win_m['display_name_ko']} | 고른 뒤 3년"
+    # '꼴찌(최고가)' 훅은 AI 1위가 TCO 최하위일 때만 (현재 CGM 4종 중 4위). 아니면 중립 카피.
+    hook = hook_text(ai_pos, len(rows))
+    hook_special = hook == HOOK_CGM
+    if hook_special:
+        title = f"연속혈당측정기(CGM) 3년 영수증 — {HOOK_CGM} | 고른 뒤 3년"
+    else:
+        title = f"연속혈당측정기(CGM) 3년 영수증 — AI 1위 {ai_m['display_name_ko']} vs 진짜 1위 {win_m['display_name_ko']} | 고른 뒤 3년"
     desc = (
-        f"AI 추천 1위 {ai_m['display_name_ko']}은 3년 총비용 {ai_pos}위({krw(r_ai['cost'])}), "
+        (f"{HOOK_CGM}. " if hook_special else "")
+        + f"AI 추천 1위 {ai_m['display_name_ko']}은 3년 총비용 {ai_pos}위({krw(r_ai['cost'])}), "
         f"1위는 AI {win_m['genrank']['rank']}위 {win_m['display_name_ko']}({krw(r_win['cost'])}). "
-        "센서 교체 주기·공식 판매가로 계산한 CGM 3년 영수증. 꾸러미 할인·기간·요양비 기준금액 참고, 바로잰 Fit 보정비 별도·미확인."
+        "센서 교체 주기·공식 판매가로 계산한 CGM 3년 영수증. 바로잰 Fit 보정비 별도·미확인. "
+        + CGM_DISCLAIMER
     )
     if ai_pos > 1:
         deck = (f"AI 추천 1위는 {esc(ai_m['display_name_ko'])}. 하지만 3년 총비용은 <strong>{esc(win_m['display_name_ko'])}</strong>가 "
@@ -1636,7 +1706,10 @@ def build_cgm():
     else:
         deck = (f"AI 추천 1위 <strong>{esc(ai_m['display_name_ko'])}</strong>가 3년 총비용에서도 1위입니다. "
                 "센서 교체 주기와 공식 판매가만으로 계산했습니다.")
-    og_alt = f"연속혈당측정기(CGM) 3년 영수증 — AI 1위 {ai_m['display_name_ko']} vs 진짜 1위 {win_m['display_name_ko']}"
+    if hook_special:
+        og_alt = f"연속혈당측정기(CGM) 3년 영수증 — {HOOK_CGM}"
+    else:
+        og_alt = f"연속혈당측정기(CGM) 3년 영수증 — AI 1위 {ai_m['display_name_ko']} vs 진짜 1위 {win_m['display_name_ko']}"
     ld = {
         "@context": "https://schema.org", "@type": "WebPage", "name": title, "description": desc,
         "url": SITE_URL + "cgm/", "inLanguage": "ko-KR", "dateModified": COLLECTED,
@@ -1652,8 +1725,17 @@ def build_cgm():
   <nav class="breadcrumb" aria-label="현재 위치"><a href="{root}">고른 뒤 3년</a><span aria-hidden="true">/</span><span>연속혈당측정기(CGM)</span></nav>
   <header class="page-hero">
     <p class="kicker">가정용 건강 측정기기 · 연속혈당측정기(CGM) · GenRank {WEEK} 주차 · 공식 판매가 {COLLECTED} 확인</p>
+    <p class="hook-line{' hook-alert' if hook_special else ''}" id="hook-line">{hook}</p>
     <h1 class="page-title">연속혈당측정기(CGM)<br>3년 영수증</h1>
     <p class="page-deck">{deck}</p>
+    <p class="assume-line" id="assume-line">
+      <span class="al-date">기준일 {COLLECTED}</span>
+      <span class="al-sep" aria-hidden="true">·</span>
+      <span class="al-main"><b id="assume-period">3년 = 365일 × 3 = 1,095일 연속 사용·올림 계산 기준</b> · 센서 10~15일 교체 · 비급여 공식 판매가(요양비 미차감)</span>
+      <span class="al-sep" aria-hidden="true">·</span>
+      <span class="al-src">공식 출처: {src_link('s_caresens_price', '케어센스몰 공식 판매가')} · {src_link('s_caresens_spec', 'i-SENS 제품 페이지(교체 주기)')} · <a href="{GENRANK_CAT}{cat_key}" target="_blank" rel="noopener noreferrer">GenRank.com CGM 순위</a></span>
+    </p>
+    <p class="med-note" id="med-note" role="note"><b>의료기기 안내</b>{CGM_DISCLAIMER}</p>
     <p class="verdict" id="verdict" aria-live="polite">{cgm_verdict(3, False)}</p>
   </header>
 {weekly_strip_html(cat_key)}
@@ -1863,7 +1945,11 @@ def printer_js_data():
         d.update(hist_js_fields("products-electronics-printers", g))
         models.append(d)
     return {"cat": "printer", "catLabel": "프린터 3년 영수증", "week": WEEK, "prevWeek": PREV_WEEK, "collected": COLLECTED,
-            "months": 36, "models": models}
+            "months": 36,
+            "hook": hook_text(next(i for i, (m, _) in enumerate(printer_rank([(x, printer_calc(x, 100, True)) for x in PRINTER_DOC])) if m is ai_top(PRINTER_DOC)) + 1, len(PRINTER_DOC)),
+            "assume": "3년 = 36개월 · 모든 페이지 4색 복합 문서 1장 기준 · 동봉 잉크(토너) 차감 · 자동 노즐 청소 잉크 제외(미확인)",
+            "genrankUrl": GENRANK_CAT + "products-electronics-printers",
+            "models": models}
 
 
 def build_printer():
@@ -1881,8 +1967,13 @@ def build_printer():
     r_ph = printer_calc(PRINTER_PHOTO, 20, True)
     ph = PRINTER_PHOTO
     ai_all_photo = ai_all.get("scenario") == "photo"
+    # AI 1위가 TCO 꼴찌(최고가)일 때만 '꼴찌' 훅, 프린터는 중립 카피(현재 4위/5종).
+    hook = hook_text(ai_pos, len(rows))
+    hook_special = hook == HOOK_CGM
 
     title = f"프린터 3년 영수증 — AI {ai_doc['genrank']['rank']}위 {ai_doc['display_name_ko']} vs 진짜 1위 {win_m['display_name_ko']} | 고른 뒤 3년"
+    if hook_special:
+        title = f"프린터 3년 영수증 — {HOOK_CGM} | 고른 뒤 3년"
     if ai_all_photo:
         desc = (
             f"AI 추천 1위는 포토프린터 {ai_all['display_name_ko']}. 문서 프린터로 비교하면 AI {win_m['genrank']['rank']}위 {win_m['display_name_ko']}"
@@ -1932,8 +2023,16 @@ def build_printer():
   <nav class="breadcrumb" aria-label="현재 위치"><a href="{root}">고른 뒤 3년</a><span aria-hidden="true">/</span><span>프린터</span></nav>
   <header class="page-hero">
     <p class="kicker">프린터 및 스캐너 · 문서 프린터 {len(PRINTER_DOC)}종 + 포토프린터 1종 · GenRank {WEEK} 주차 · 공식 판매가 {COLLECTED} 확인</p>
+    <p class="hook-line{' hook-alert' if hook_special else ''}" id="hook-line">{hook}</p>
     <h1 class="page-title">프린터<br>3년 영수증</h1>
     <p class="page-deck">{deck}</p>
+    <p class="assume-line" id="assume-line">
+      <span class="al-date">기준일 {COLLECTED}</span>
+      <span class="al-sep" aria-hidden="true">·</span>
+      <span class="al-main"><b id="assume-period">3년 = 36개월 × 월 100장 = 3,600장 · 동봉 잉크 차감</b> · 4색 복합 문서 1장 기준 · 자동 노즐 청소 잉크 제외(미확인)</span>
+      <span class="al-sep" aria-hidden="true">·</span>
+      <span class="al-src">공식 출처: {src_link('s_g3910_body', '컴퓨존 캐논 G3910 판매가')} · {src_link('s_g3910_spec', '캐논코리아 제품 페이지(출력매수)')} · <a href="{GENRANK_CAT}{cat_key}" target="_blank" rel="noopener noreferrer">GenRank.com 프린터 순위</a></span>
+    </p>
     <p class="verdict" id="verdict" aria-live="polite">{printer_verdict(100, True)}</p>
   </header>
 {weekly_strip_html(cat_key)}
@@ -2131,6 +2230,9 @@ def contacts_js_data():
         "collected": COLLECTED,
         "daysPerYear": 365,
         "monthsPerYear": 12,
+        "hook": hook_text(next(i for i, (m, _) in enumerate(lens_rank([(x, lens_calc(x, 7, 3, True)) for x in CONTACT_MODELS])) if m is ai_top(CONTACT_MODELS)) + 1, len(CONTACT_MODELS)),
+        "assume": "양안 착용(2개) · 한달용 매월 교체(착용일수 무관) · 원데이 착용일수 비례 · 관리액 1병=1개월 가정(미확인) · 안경원 공개 예약 판매가",
+        "genrankUrl": GENRANK_CAT + "products-health-contacts",
         "solution": {"price": SOLUTION["price_krw"], "perMonth": SOLUTION["monthly_usage"]["bottles_per_month"]},
         "models": models,
     }
@@ -2164,8 +2266,13 @@ def build_contacts():
     be_main, be_sub, w_star = lens_breakeven(rows, 7, 3, True)
     sol = SOLUTION
     ai_short, win_short = lens_short(ai_m), lens_short(win_m)
+    # 콘택트렌즈 AI 1위는 5종 중 4위(꼴찌 아님) → 중립 카피.
+    hook = hook_text(ai_pos, len(rows))
+    hook_special = hook == HOOK_CGM
 
     title = f"콘택트렌즈 3년 영수증 — AI 1위 {ai_short} vs 진짜 1위 {win_short}, 손익분기 주 {w_star:.1f}일 | 고른 뒤 3년"
+    if hook_special:
+        title = f"콘택트렌즈 3년 영수증 — {HOOK_CGM} | 고른 뒤 3년"
     desc = (
         f"AI 추천 1위 {ai_short}는 3년 {krw(r_ai['cost'])}, 진짜 1위 {win_short}(AI {win_m['genrank']['rank']}위)는 관리액을 넣어도 {krw(r_win['cost'])}. "
         f"주 착용일수·기간·관리액 포함 여부에 따라 순위와 손익분기가 바뀌는 콘택트렌즈 3년 영수증."
@@ -2187,8 +2294,16 @@ def build_contacts():
   <nav class="breadcrumb" aria-label="현재 위치"><a href="{root}">고른 뒤 3년</a><span aria-hidden="true">/</span><span>콘택트렌즈</span></nav>
   <header class="page-hero">
     <p class="kicker">콘택트렌즈 · 양안 착용 기준 · GenRank {WEEK} 주차 · 공식 판매가 {COLLECTED} 확인</p>
+    <p class="hook-line{' hook-alert' if hook_special else ''}" id="hook-line">{hook}</p>
     <h1 class="page-title">콘택트렌즈<br>3년 영수증</h1>
     <p class="page-deck">{deck}</p>
+    <p class="assume-line" id="assume-line">
+      <span class="al-date">기준일 {COLLECTED}</span>
+      <span class="al-sep" aria-hidden="true">·</span>
+      <span class="al-main"><b id="assume-period">3년 = 1,095일 · 주 7일 착용(매일) · 관리액 포함</b> · 양안 착용 · 한달용 매월 교체 · 관리액 1병=1개월 가정(미확인) · 공개 예약 판매가</span>
+      <span class="al-sep" aria-hidden="true">·</span>
+      <span class="al-src">공식 출처: {src_link('s_vita', '다비치마켓 아큐브 비타 판매가')} · {src_link('s_solution', '다이소몰 관리액')} · <a href="{GENRANK_CAT}{cat_key}" target="_blank" rel="noopener noreferrer">GenRank.com 콘택트렌즈 순위</a></span>
+    </p>
     <p class="verdict" id="verdict" aria-live="polite">{lens_verdict(7, 3, True, False)}</p>
   </header>
 {weekly_strip_html(cat_key)}
@@ -2527,6 +2642,7 @@ def build_method():
       <li><b>가격은 {COLLECTED} 확인 시점 기준입니다.</b> 공개 판매가가 변동하거나 판매처·프로모션에 따라 달라질 수 있습니다.</li>
       <li><b>3년 총비용은 명시된 가정 아래의 계산값입니다.</b> 사용 기간·월 출력량·주 착용일수·관리액 포함 여부 등 조건을 바꾸면 결과가 달라집니다.</li>
       <li><b>의료기기·의약품 관련 내용은 정보 제공 목적입니다.</b> 의사·약사·안경사 등 전문가의 진단·처방을 대신하지 않습니다.</li>
+      <li><b>CGM은 의료기기입니다.</b> {CGM_DISCLAIMER} CGM 3년 총비용은 3년 = 365일 × 3 = 1,095일 연속 사용·올림 계산 기준(센서 필요 수 = ⌈사용일수 ÷ 교체일수⌉ 올림)과 비급여 공식 판매가만으로 계산한 가격 참고값이며, 의학적 적합성·성능 순위가 아닙니다.</li>
       <li><b>이 사이트는 GenRank.com과 별개로 제작된 공모전 출품작입니다.</b> GenRank.com의 공식 입장이 아니며, 데이터 인용 시 “출처: GenRank.com”을 표기합니다.</li>
       <li><b>추적 스크립트·쿠키·외부 광고가 없습니다.</b> 외부 링크는 모두 새 창으로 열립니다.</li>
     </ul>

@@ -10,6 +10,8 @@ GenRank.com 개발·영상 공모전 2027(개발 트랙) 출품작입니다. Gen
 - 계산 범위: **3개 카테고리 · 15개 모델** — 연속혈당측정기(CGM) 4 · 프린터 6(문서 5 + 사진 1) · 콘택트렌즈 5
 - **GenRank API v2를 직접 호출하는 코드가 이 저장소에 있습니다** — `fetch_genrank.py`가 `urllib.request`로 GenRank API v2(`/categories`, `/categories/{key}/rankings`, `/categories/{key}/history`)를 호출해 `data/` 스냅샷을 갱신하고, `python3 build.py --refresh`가 갱신 후 정적 HTML을 다시 만듭니다. **API 키는 저장소 어디에도 없으며** 환경변수 `GENRANK_API_KEY`(로컬 금고·GitHub Repository secret)에서만 읽습니다.
 - **3차 보강(2026-12-30)** — 첫 화면 빠른 계산기, 내 조건 저장·다시 보기(localStorage), 이번 주 GenRank 순위 변동 배지(API `previous_rank`·`history`에서 계산), 결과 바로 아래 실행 CTA(공식 판매가·소모품 재확인 · 영수증 텍스트 복사 · 현재 조건 링크 · 구매 전 30초 체크리스트), 로딩 스켈레톤·오류 재시도·빈 필터 결과·localStorage 차단 안내, API 응답에서 파생한 비교 기준값(`data/genrank_derived.json`: AI 1위 선정 · 동일 예산 대비 차액 · 주간 변동). 자세한 내용은 아래 “3차 보강” 절 참고.
+- **4차 마이크로 다듬기(2026-12-30)** — ① 카테고리마다 **가정 한 줄 상시 노출**(영수증 카드·상세 페이지 상단: `기준일 2026-12-30 · 핵심 가정 · 공식 출처 링크`) ② 첫 화면 **AI 1위 vs 진짜 1위 최대 차액 `+₩4,795,000`을 대표 숫자로 크게 강조**(꾸러미 시 `+₩5,515,000`) ③ **‘꼴찌(최고가)’ 훅은 AI 1위가 TCO 꼴찌일 때만**(현재 CGM 4종 중 4위만, 프린터·콘택트렌즈는 중립 카피) ④ **영수증 텍스트 복사에 비교 제품명·비교 기간·핵심 가정·기준일·출처 링크(GenRank.com + 라이브 URL)** 포함 ⑤ CGM 페이지 상단에 `3년 = 365일 × 3 = 1,095일 연속 사용·올림 계산 기준`과 **의료기기 안내**(CGM은 의료기기이므로 가격 순위는 의학적 적합성·성능 순위가 아니며, 의료진 판단을 대신하지 않습니다) 한 줄.
+- **주간 자동 갱신 활성화 완료** — `.github/workflows/refresh-data.yml`이 `main`에 올라가 있고 Repository secret `GENRANK_API_KEY`가 등록되어, 2026-12-30 수동 실행(`run #52680644949`)이 **전 단계 success**(API v2 갱신 → `verify.py` 오류 0 → 비밀값 누출 0건 → `main`·`gh-pages` 커밋 `ffa20da`)로 끝났습니다. 이후 매주 월요일 06:00 KST에 자동 실행됩니다.
 
 ---
 
@@ -41,6 +43,17 @@ GenRank.com 개발·영상 공모전 2027(개발 트랙) 출품작입니다. Gen
 - `영수증 공유하기` 버튼: 현재 슬라이더/토글 상태를 URL 쿼리로 반영(`history.replaceState`)하고 링크를 클립보드에 복사
 - JS 데이터 로드 실패·지원하지 않는 쿼리 값일 때 친절한 영수증 안내 박스 표시 + **정적 기본 영수증 폴백 유지**
 - JavaScript 꺼짐(`<noscript>`) 안내, 모바일 390×844·데스크톱 1280×800 모두 가로 넘침 없음
+
+### 4차 마이크로 다듬기 (2026-12-30 · 뮤즈 #217 · 버드 #218·#221 피드백)
+
+| 요구 항목 | 구현 |
+| --- | --- |
+| **가정 한 줄 상시 노출** | 랜딩 영수증 카드 3장의 `.rc-assume`과 상세 3개 페이지 상단 `.assume-line`: `기준일 2026-12-30 · [교체 주기/사용량 핵심 가정] · 공식 출처: [링크]`. 예) CGM `3년 = 365일 × 3 = 1,095일 연속 사용·올림 계산 기준 · 센서 10~15일 교체 · 비급여 공식 판매가(요양비 미차감) · 공식 출처: 케어센스몰 공식 판매가 · i-SENS 제품 페이지(교체 주기) · GenRank.com CGM 순위`. 상세 페이지에서는 기간·출력량·착용일수·토글을 바꾸면 `#assume-period` 문구도 함께 갱신됩니다. |
+| **첫 화면 대표 차액 숫자** | 랜딩 히어로 `.hero-diff`: `+₩4,795,000`을 98px(모바일 42~64px) 큰 숫자로 강조(데스크톱 글자 크기 ≥ 70px QA). 아래 차분한 설명에 `연속혈당측정기(CGM) 3년 · AI 1위 덱스콤 G7 ₩11,000,000 → 진짜 1위 케어센스 에어 ₩6,205,000`, `꾸러미(6개 ₩450,000) 할인을 쓰면 진짜 1위는 ₩5,485,000, 차액은 +₩5,515,000까지 벌어집니다`, 다른 카테고리 차액(프린터 +₩110,000 · 콘택트렌즈 +₩2,064,000). 값은 데이터에서 동적으로 최대값을 고릅니다. |
+| **CGM 한정 훅 + 중립 카피** | `hook_text(ai_pos, n_rows)`가 AI 추천 1위가 TCO 꼴찌(최고가)일 때만 `AI가 추천한 1위, 3년 뒤엔 꼴찌(최고가)`를 반환합니다. 현재는 CGM(4종 중 4위)만 해당해 CGM 카드·CGM 페이지 상단 훅·`<title>`·설명·영수증 텍스트에만 나오고, 프린터(4위/5종)·콘택트렌즈(4위/5종)는 중립 카피 `AI 추천 제품, 3년 총비용은 얼마나 다를까?`를 씁니다. |
+| **공유 텍스트 보강** | `영수증 텍스트 복사` 출력에 `비교 제품`(진짜 1위 vs AI 추천 1위, 전체 제품명) · `비교 기간` · `조건` · `핵심 가정` · `기준일: 2026-12-30 · GenRank 한국 인덱스 2026-12-27 주차` · `순위` · `출처: GenRank.com https://www.genrank.com/ko-kr/c/{key}` · `라이브: https://yongj7.github.io/real-cost-3Y/{cat}/...` · CGM은 의료기기 안내까지 포함합니다. |
+| **CGM 기간 기준·의료기기 안내 (버드 #221)** | CGM 페이지 상단 가정 한 줄에 `3년 = 365일 × 3 = 1,095일 연속 사용·올림 계산 기준`을 명시하고, 바로 아래 `#med-note`에 `CGM은 의료기기이므로 가격 순위는 의학적 적합성·성능 순위가 아니며, 의료진 판단을 대신하지 않습니다.`를 넣었습니다(랜딩 CGM 카드에도 같은 안내, CGM 영수증 텍스트 끝에도 포함). |
+| **영수증 카드 구조 수정** | 카드 전체를 덮은 `<a>` 안에 출처 링크 `<a>`가 겹쳐(HTML 중첩 앵커) 카드 하단 출처 줄이 카드 밖으로 밀려나던 문제를 `<article class="receipt-card">` + `.rc-hit`(전체 클릭 링크) 구조로 고쳐 카드 3장이 정상 그리드로 표시됩니다. |
 
 ### 주요 역전 결과 (기본 조건 · 3년)
 
@@ -96,12 +109,12 @@ GENRANK_API_KEY=... python3 build.py --refresh   # 내부에서 fetch_genrank.py
 python3 verify.py                               # 독립 재계산 검증
 ```
 
-### 주간 자동 갱신 (`ci/refresh-data.yml` → Actions)
+### 주간 자동 갱신 (`.github/workflows/refresh-data.yml` · 활성화됨)
 
-- `ci/refresh-data.yml`이 **매주 월요일 06:00 KST**(일요일 21:00 UTC — GenRank 한국 인덱스 주간 측정 직후)에 `python3 build.py --refresh`와 `python3 verify.py`를 실행하고, 바뀐 `data/`·HTML을 `main`과 `gh-pages`에 자동 커밋·푸시하는 GitHub Actions 워크플로입니다.
-- GitHub Actions는 `.github/workflows/` 아래 파일만 실행합니다. 이 저장소의 커밋 도구(GitHub 연결 앱)에 `workflows` 권한이 없어 워크플로 파일을 `.github/workflows/`에 직접 커밋하지 못했습니다. GitHub 웹 편집기에서 `ci/refresh-data.yml` 내용을 `.github/workflows/refresh-data.yml`로 한 번 복사해 커밋하면 그때부터 매주 자동 실행됩니다(또는 로컬에서 `git mv ci/refresh-data.yml .github/workflows/refresh-data.yml` 후 `workflows` 권한이 있는 계정으로 푸시).
-- GitHub 저장소의 **Repository secret** `GENRANK_API_KEY`를 넣어 두면 주간 작업이 새 주차 순위로 모든 영수증을 다시 계산합니다. `build.py`는 최신 주차(`week_start`)를 `data/rank_*.json`에서 읽어 화면 문구에 반영하고, 모델의 GenRank 순위·점수도 최신 순위 파일에서 다시 읽습니다.
-- 수동 실행: Actions 활성화 후 GitHub Actions 탭 → `GenRank 주간 순위 갱신` → `Run workflow`(`workflow_dispatch`).
+- `.github/workflows/refresh-data.yml`(커밋 `3a28d1f`)이 **매주 월요일 06:00 KST**(일요일 21:00 UTC — GenRank 한국 인덱스 주간 측정 직후)에 `python3 build.py --refresh` → `python3 verify.py` → 비밀값 누출 검사 → 바뀐 `data/`·HTML을 `main`과 `gh-pages`에 자동 커밋·푸시합니다. `ci/refresh-data.yml`은 같은 내용의 템플릿입니다.
+- **활성화·실행 확인(2026-12-30)**: Repository secret `GENRANK_API_KEY` 등록 후 Actions 탭에서 수동 실행한 **run #52680644949**(`GenRank 주간 순위 갱신`, 04:39:46–04:40:05 UTC)의 모든 단계가 **success**: `build.py --refresh` — API v2로 7개 파일 갱신(카테고리 657개, 3개 카테고리 rankings 50위·history 11/11/10주), `verify.py` — **오류 0건 / 경고 0건**, 비밀값 누출 0건, 커밋 `ffa20da`를 `main`·`gh-pages`에 푸시. 이 커밋에는 갱신된 `data/` 6개 파일이 포함됐고, 다음 정기 실행은 2027-01-04 06:00 KST입니다.
+- `build.py`는 최신 주차(`week_start`)를 `data/rank_*.json`에서 읽어 화면 문구에 반영하고, 모델의 GenRank 순위·점수도 최신 순위 파일에서 다시 읽습니다.
+- 수동 실행: GitHub Actions 탭 → `GenRank 주간 순위 갱신` → `Run workflow`(`workflow_dispatch`).
 
 > 주의: 이 저장소의 HTML/JS/JSON/빌드 스크립트 어디에도 API 키는 포함되어 있지 않습니다. `build.py`는 빌드 마지막에 키 접두사 패턴과 (설정된 경우) 환경변수 키 값이 저장소 파일에 있는지 자동 검사합니다. 브라우저 런타임에는 API 키가 없어 사이트가 직접 외부 API를 호출하지 않고, 서버 측에서 API v2 응답을 받아 저장한 `data/` 스냅샷을 사용합니다.
 
@@ -130,19 +143,20 @@ python3 -m http.server 8000
 
 - `fetch_genrank.py`: GenRank.com API v2를 `urllib.request`로 호출(`Authorization: Bearer $GENRANK_API_KEY`)해 `data/categories_ko.json`·`data/rank_products-*.json`·`data/hist_products-*.json`을 갱신합니다. 키가 없으면 명확한 오류로 종료(코드 2), HTTP 오류·빈 응답·형식 오류면 기존 스냅샷 보존 + 오류 안내(코드 1).
 - `build.py`: `data/`의 JSON만 읽어 `index.html`, `cgm/index.html`, `printer/index.html`, `contacts/index.html`, `method/index.html`, `sitemap.xml`, `robots.txt`, `.nojekyll`을 생성하고, 쓴 글자만 모아 `assets/fonts/*.woff2`(Noto Serif/Sans/Mono CJK KR, OFL)를 서브셋합니다. `--refresh`를 주면 `fetch_genrank.py`를 먼저 실행합니다(실패하면 기존 스냅샷으로 빌드하고 종료코드 1).
-- `ci/refresh-data.yml`: GitHub Actions 주간 자동 갱신 워크플로 템플릿 — 매주 월요일 06:00 KST(일 21:00 UTC): `python3 build.py --refresh` → `verify.py` → 비밀값 누출 검사 → 변경 시 `main`·`gh-pages` 커밋·푸시. GitHub Actions에서 돌리려면 `.github/workflows/refresh-data.yml`로 복사해 두면 됩니다(위 “주간 자동 갱신” 참고).
+- `ci/refresh-data.yml`: `.github/workflows/refresh-data.yml`(활성화됨, 커밋 `3a28d1f`)과 같은 내용의 템플릿 — 매주 월요일 06:00 KST(일 21:00 UTC): `python3 build.py --refresh` → `verify.py` → 비밀값 누출 검사 → 변경 시 `main`·`gh-pages` 커밋·푸시. 2026-12-30 수동 실행 run #52680644949에서 전 단계 success(커밋 `ffa20da`).
 - `verify.py`: `data/tco_verified_sources.json`을 독립적으로 다시 계산해 저장된 calc 값·`tco_calc_results.json`(20행)·순위표 4개·GenRank 순위 파일(id·name·slug·score)·**파생 기준값 `data/genrank_derived.json`(ai_top·diff_vs_ai_krw·same_budget_years·weekly_moves)**·출처 50건의 URL·확인일·근거를 대조합니다.
 - 폰트 폴더가 다른 환경에서는 `RC_FONT_DIR=/path/to/fonts python3 build.py` (Serif/Sans/Mono CJK KR `.ttf` 3종과 `OFL.txt` 포함)로 지정하세요. 폰트가 없으면 서브셋을 건너뛰고 시스템 폰트로 폴백합니다.
-- `_qa/qa_check.py`: 로컬 HTTP 서버를 띄워 Playwright(Chromium headless)로 390×844·1280×800 스크린샷과 상호작용을 검증합니다(213개 체크 — 기존 171개 + 3차 보강 42개: 빠른 계산기·저장·주간 변동·CTA·체크리스트·필터 빈 결과·localStorage 차단·로딩 스켈레톤·오류 재시도). 실행에는 `playwright` 패키지와 Chromium이 필요합니다.
+- `_qa/qa_check.py`: 로컬 HTTP 서버를 띄워 Playwright(Chromium headless)로 390×844·1280×800 스크린샷과 상호작용을 검증합니다(**247개 체크** — 기존 171개 + 3차 보강 42개 + 4차 다듬기 34개: 가정 한 줄·대표 차액·CGM 한정 훅·의료기기 안내·영수증 텍스트 내용·모바일 넘침). 실행에는 `playwright` 패키지와 Chromium이 필요합니다.
 
 ```bash
-python3 _qa/qa_check.py     # 결과: 213/213 통과, 실패 0
+python3 _qa/qa_check.py     # 결과: 247/247 통과, 실패 0
 ```
 
-### 검증 요약 (2026-12-30 · 3차 보강 반영)
+### 검증 요약 (2026-12-30 · 4차 다듬기 반영)
 
 - `verify.py`: **오류 0건 / 경고 0건** — 계산값 20개 재계산, 순위표 4개, 출처 50건, 파생 기준값(ai_top·비교 차액·주간 변동 week_delta·window_delta) 대조
-- `_qa/qa_check.py`: **213개 체크 전부 통과** — 콘솔 오류 0, 실패 요청 0, 가로 넘침 0
+- `_qa/qa_check.py`: **247개 체크 전부 통과** — 콘솔 오류 0, 실패 요청 0, 가로 넘침 0
+  - 4차: 대표 차액 `+₩4,795,000`(≥70px)·꾸러미 `+₩5,515,000`, 카드 3장·가정 한 줄 3개, ‘꼴찌’ 훅 CGM 전용(프린터·콘택트렌즈 중립), CGM 가정 한 줄(1,095일 연속 사용·올림 계산 기준)·의료기기 안내·기간 변경 시 갱신, 영수증 텍스트(비교 제품·비교 기간·핵심 가정·기준일·GenRank.com 링크·라이브 URL·CGM 한정 훅·의료기기 안내), 모바일 4개 페이지 가로 넘침 없음
   - CGM·프린터·콘택트렌즈 슬라이더·프리셋·토글 조작 시 TCO·순위·계산식·판정 문구가 실제로 재계산되는지
   - 바로잰 Fit의 `별도·미확인` 배지가 모든 상태에서 유지되는지
   - `영수증 공유하기` → URL 쿼리 반영·클립보드 복사·재방문 시 상태 복원
@@ -161,7 +175,7 @@ python3 _qa/qa_check.py     # 결과: 213/213 통과, 실패 0
 `_qa/` 파일:
 
 - 기본 화면: `{index,cgm,printer,contacts,method}-{mobile-390x844,desktop-1280x800}.png`, `*-full.png`
-- 조작 상태: `state-cgm-desktop-bundle.png`, `state-cgm-desktop-invalid-param.png`, `state-cgm-desktop-data-fallback.png`, `state-cgm-desktop-details-open.png`, `state-cgm-mobile-bundle.png`, `state-printer-desktop-300p.png`, `state-printer-mobile-conservative.png`, `state-contacts-desktop-day2.png`, `state-contacts-desktop-90p.png`, `state-contacts-mobile-day1.png`, `state-home-desktop-saved.png`, `state-cgm-desktop-cta.png`, `state-cgm-desktop-empty-filter.png`, `state-cgm-desktop-loading.png`, `v3-*.png`(3차 보강 요소별 캡처)
+- 조작 상태: `state-cgm-desktop-bundle.png`, `state-cgm-desktop-invalid-param.png`, `state-cgm-desktop-data-fallback.png`, `state-cgm-desktop-details-open.png`, `state-cgm-mobile-bundle.png`, `state-printer-desktop-300p.png`, `state-printer-mobile-conservative.png`, `state-contacts-desktop-day2.png`, `state-contacts-desktop-90p.png`, `state-contacts-mobile-day1.png`, `state-home-desktop-saved.png`, `state-cgm-desktop-cta.png`, `state-cgm-desktop-empty-filter.png`, `state-cgm-desktop-loading.png`, `v3-*.png`(3차 보강 요소별 캡처), `v4-index-{desktop,mobile}-top.png` · `v4-receipts-desktop.png` · `v4-{cgm,printer,contacts}-desktop-top.png` · `v4-cgm-mobile-top.png`(4차 다듬기 캡처)
 - 스크립트·요약: `qa_check.py`, `REPORT.md`, `qa_output.txt`
 
 ---
@@ -207,6 +221,8 @@ Pages (`index.html`, `cgm/`, `printer/`, `contacts/`, `method/`) are pre-rendere
 
 **3rd-round additions (2026-12-30):** a first-screen quick calculator on `/` (preset chips + sliders compute the true-cost No.1, the gap vs. the AI No.1 and deep-link to that exact condition), saved comparisons in `localStorage` (“저장한 내 조건으로 바로 보기”, change-since-last-visit status), weekly movement badges derived from the API's `previous_rank` and `history` (weekly change panel, per-card line, per-model badges), action CTAs right below each result (re-check official price/consumables, copy receipt text, share current-condition link, 30-second pre-purchase checklist persisted locally), loading skeleton / error retry / empty-filter reset / storage-blocked notices, and API-derived baselines in `data/genrank_derived.json` (AI No.1 selected by `rank == 1`, same-budget gap vs. AI No.1, weekly deltas) verified by `verify.py`.
 
+**4th-round micro-polish (2026-12-30 · Muse #217 · Bird #218/#221):** every category now shows a one-line assumption strip on its receipt card and at the top of its detail page (`기준일 2026-12-30 · key assumption · official source links`), the homepage hero highlights the largest gap (`+₩4,795,000`; `+₩5,515,000` with the 6-pack bundle) as a single large figure, the “AI’s No.1 ends up last (most expensive) after 3 years” hook is generated by `hook_text(ai_pos, n_rows)` only when the AI No.1 is actually the TCO worst (today only CGM, 4 of 4 — printers and lenses use the neutral line “AI 추천 제품, 3년 총비용은 얼마나 다를까?”), the copied receipt text now carries compared products, comparison period, key assumptions, base date, GenRank.com source URL and the live URL, and the CGM page states `3년 = 365일 × 3 = 1,095일 연속 사용·올림 계산 기준` plus a medical-device notice (“CGM은 의료기기이므로 가격 순위는 의학적 적합성·성능 순위가 아니며, 의료진 판단을 대신하지 않습니다.”). The weekly refresh workflow is live at `.github/workflows/refresh-data.yml` with the `GENRANK_API_KEY` repository secret; manual run #52680644949 (2026-12-30 04:39 UTC) finished with every step succeeded and pushed commit `ffa20da` to `main` and `gh-pages`.
+
 Reproduce: `python3 build.py && python3 verify.py` (or `python3 build.py --refresh` with `GENRANK_API_KEY` set to re-fetch from GenRank API v2 first), then `python3 -m http.server 8000`. QA screenshots and automated browser checks live in `_qa/`.
 
 ---
@@ -224,7 +240,8 @@ real-cost-3y/
 ├── fetch_genrank.py      # GenRank API v2 호출로 data/ 스냅샷 갱신 (키는 환경변수 GENRANK_API_KEY)
 ├── verify.py             # 독립 재계산 검증 스크립트
 ├── make_og.py            # OG 이미지(1200×630) 생성 (Pillow + Noto CJK KR)
-├── ci/refresh-data.yml   # GitHub Actions 주간 자동 갱신 템플릿 (매주 월요일 06:00 KST · .github/workflows/로 복사)
+├── .github/workflows/refresh-data.yml  # GitHub Actions 주간 자동 갱신 (활성화됨 · 매주 월요일 06:00 KST)
+├── ci/refresh-data.yml   # 같은 내용의 템플릿
 ├── assets/
 │   ├── site.css, site.js, favicon.svg
 │   ├── og-image.png, og-cgm.png, og-printer.png, og-contacts.png
