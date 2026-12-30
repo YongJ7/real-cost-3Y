@@ -1,12 +1,21 @@
 /* ==========================================================================
    고른 뒤 3년: 진짜 유지비 1위 — 인터랙티브 영수증 스크립트
    모든 페이지는 JS 없이도 기본 조건 영수증(정적 HTML)이 그대로 보입니다.
-   JS는 조건(기간·출장량·착용일수·토글)에 따라 숫자와 순위만 다시 계산합니다.
+   JS는 조건(기간·출력량·착용일수·토글)에 따라 숫자와 순위를 다시 계산하고,
+   ① 첫 화면 빠른 계산(랜딩) ② 내 조건 저장·다시 보기(localStorage)
+   ③ 이번 주 GenRank 순위 변동(rank·previous_rank·history 응답에서 계산)
+   ④ 결과 후 실행 CTA(공식 판매가 재확인·영수증 텍스트 복사·조건 링크·체크리스트)
+   ⑤ 로딩 스켈레톤·오류 재시도·빈 필터 결과·localStorage 차단 안내를 담당합니다.
+   모든 순위·AI 1위는 GenRank API 응답(rank == 1)에서 선정하며 하드코딩하지 않습니다.
    ========================================================================== */
 (function () {
   'use strict';
 
   var RC3 = {};
+  var SAVED_KEY = 'rc3.saved.v1';
+  var CHECK_KEY = 'rc3.checklist.v1';
+  var VISIT_KEY = 'rc3.lastVisit.v1';
+  var CAT_LABEL = { cgm: 'CGM', printer: '프린터', contacts: '콘택트렌즈' };
 
   /* ---------- 숫자 서식 ---------- */
   RC3.fmt = function (n) {
@@ -36,6 +45,60 @@
     return String(v);
   };
   RC3.krwText = function (s) { return '\u20A9' + s; };
+  RC3.fmtDate = function (iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso || '');
+    function p(n) { return n < 10 ? '0' + n : '' + n; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  };
+  function escHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function escAttr(s) { return escHtml(s).replace(/'/g, '&#39;'); }
+
+  /* ---------- 저장소 (localStorage 차단 환경에서는 메모리 폴백 + 안내) ---------- */
+  var memStore = {};
+  RC3.storageOK = (function () {
+    try {
+      var k = '__rc3_probe__';
+      window.localStorage.setItem(k, '1');
+      window.localStorage.removeItem(k);
+      return true;
+    } catch (e) { return false; }
+  })();
+  RC3.storeGet = function (key, fallback) {
+    if (RC3.storageOK) {
+      try {
+        var v = window.localStorage.getItem(key);
+        if (v !== null && v !== undefined) return JSON.parse(v);
+        return fallback;
+      } catch (e) { return fallback; }
+    }
+    return Object.prototype.hasOwnProperty.call(memStore, key) ? memStore[key] : fallback;
+  };
+  RC3.storeSet = function (key, value) {
+    if (RC3.storageOK) {
+      try {
+        window.localStorage.setItem(key, JSON.stringify(value));
+        return true;
+      } catch (e) {
+        RC3.storageOK = false;
+      }
+    }
+    memStore[key] = value;
+    RC3.refreshStorageNotes();
+    return false;
+  };
+  RC3.storeRemove = function (key) {
+    if (RC3.storageOK) {
+      try { window.localStorage.removeItem(key); return true; } catch (e) { RC3.storageOK = false; }
+    }
+    delete memStore[key];
+    return false;
+  };
+  RC3.refreshStorageNotes = function () {
+    RC3.qsa('.storage-note').forEach(function (el) { el.hidden = RC3.storageOK; });
+  };
 
   /* ---------- 데이터 · 안내 박스 ---------- */
   RC3.readData = function () {
@@ -105,8 +168,19 @@
     if (el) el.textContent = text;
   };
 
+  /* ---------- 쿼리 파싱 ---------- */
+  function parseQuery(q) {
+    var out = {};
+    String(q || '').split('&').forEach(function (kv) {
+      if (!kv) return;
+      var p = kv.split('=');
+      out[decodeURIComponent(p[0])] = p.length > 1 ? decodeURIComponent(p[1]) : '1';
+    });
+    return out;
+  }
+
   /* ==========================================================================
-     CGM (연속혈당측정기)
+     계산 (build.py와 같은 식)
      ========================================================================== */
   function cgmBestBulk(m) {
     if (!m.bulk || !m.bulk.length) return null;
@@ -170,88 +244,6 @@
     });
   }
 
-  function initCGM(data) {
-    var params = new URLSearchParams(location.search);
-    var years = 3, bundle = false, bad = false;
-    if (params.has('y')) {
-      var py = params.get('y');
-      if (/^[123]$/.test(py)) years = parseInt(py, 10); else bad = true;
-    }
-    if (params.has('bundle')) {
-      var pb = params.get('bundle');
-      if (pb === '1') bundle = true;
-      else if (pb === '0') bundle = false;
-      else bad = true;
-    }
-    var elYears = document.getElementById('years');
-    var elBundle = document.getElementById('bundle');
-    var elYearsOut = document.getElementById('years-out');
-    var elVerdict = document.getElementById('verdict');
-    var ledger = document.getElementById('ledger');
-    var insAdult = RC3.qsa('[data-ins="adult"]');
-    var insMinor = RC3.qsa('[data-ins="minor"]');
-    var insLabels = RC3.qsa('[data-ins-label]');
-
-    elYears.value = String(years);
-    elBundle.checked = bundle;
-
-    function query() {
-      return 'y=' + years + (bundle ? '&bundle=1' : '');
-    }
-
-    function render() {
-      var days = years * 365;
-      var list = data.models.map(function (m) { return { m: m, r: cgmCalc(m, years, bundle) }; });
-      var ordered = rankByCost(list);
-      ordered.forEach(function (item, i) {
-        var el = ledger.querySelector('.ledger-item[data-model="' + item.m.id + '"]');
-        if (!el) return;
-        RC3.setRank(el, i);
-        RC3.set(el, 'tco', RC3.krw(item.r.cost));
-        RC3.set(el, 'per', '하루 ' + RC3.krw(Math.round(item.r.cost / days)));
-        var t = cgmTexts(item.m, item.r, bundle);
-        RC3.set(el, 'qty', t.qty);
-        RC3.set(el, 'unit', t.unit);
-        RC3.set(el, 'formula', cgmFormula(item.m, item.r, bundle));
-        ledger.appendChild(el);
-      });
-
-      elYearsOut.textContent = years + '년 \u00B7 ' + RC3.fmt(days) + '일';
-      insAdult.forEach(function (x) { x.textContent = RC3.krw(days * data.insurance.adult); });
-      insMinor.forEach(function (x) { x.textContent = RC3.krw(days * data.insurance.minor); });
-      insLabels.forEach(function (x) { x.textContent = years + '년(' + RC3.fmt(days) + '일)'; });
-
-      var winner = ordered[0];
-      var aiPos = 0;
-      for (var i = 0; i < ordered.length; i++) {
-        if (ordered[i].m.genrankRank === 1) { aiPos = i; break; }
-      }
-      var ai = ordered[aiPos];
-      var html = '지금 조건(' + years + '년 \u00B7 꾸러미 ' + (bundle ? '적용' : '미적용') + '): 진짜 유지비 1위는 <b>' + winner.m.display + ' ' + RC3.krw(winner.r.cost) + '</b>. ';
-      if (ai === winner) {
-        html += 'AI 추천 1위 <b>' + ai.m.display + '</b>가 그대로 1위입니다.';
-      } else {
-        html += 'AI 추천 1위 <b>' + ai.m.display + '</b>은 ' + (aiPos + 1) + '위(' + RC3.krw(ai.r.cost) + ')로 <span class="v-red">' + RC3.krw(ai.r.cost - winner.r.cost) + ' 더 듭니다</span>.';
-      }
-      if (winner.m.unverified) {
-        html += ' 1위 금액에는 별도·미확인 비용이 있어 실제 지출은 더 큽니다.';
-      }
-      elVerdict.innerHTML = html;
-    }
-
-    elYears.addEventListener('input', function () { years = parseInt(elYears.value, 10); render(); RC3.syncUrl(query()); });
-    elBundle.addEventListener('change', function () { bundle = elBundle.checked; render(); RC3.syncUrl(query()); });
-    RC3.wireShare(query);
-
-    render();
-    if (bad) {
-      RC3.notice('지원하지 않는 조건이 링크에 들어 있어 기본값(3년 · 꾸러미 미적용)으로 되돌렸습니다. 아래 영수증은 되돌린 조건으로 계산했습니다.');
-    }
-  }
-
-  /* ==========================================================================
-     프린터
-     ========================================================================== */
   var COLOR_KO = { black: '검정', cyan: '청색', magenta: '자홍', yellow: '황색' };
 
   function printerCalc(m, monthly, deduct) {
@@ -300,6 +292,496 @@
     return '3년 ' + RC3.fmt(r.total) + '장 \u2212 동봉 토너 ' + RC3.fmt(r.incToner) + '매 = ' + RC3.fmt(r.needToner) + '매 \u00F7 ' + RC3.fmt(m.toner.yield) + '매 \u00D7 ' + RC3.krw(m.toner.price) + ' = ' + RC3.krw(r.inkCost) + ' + 본체 ' + RC3.krw(m.body) + ' = ' + RC3.krw(r.cost);
   }
 
+  function lensCalc(m, w, years, solOn, bulk90On, solPrice) {
+    var days = years * 365;
+    var months = years * 12;
+    if (m.replacement === 'daily') {
+      var wornDays = days * w / 7;
+      var lenses = wornDays * 2;
+      var packSize = m.packSize;
+      var price = m.price;
+      var usedBulk = false;
+      if (bulk90On && m.bulk) {
+        packSize = m.bulk.packSize;
+        price = m.bulk.price;
+        usedBulk = true;
+      }
+      var packs = Math.ceil(lenses / packSize - 1e-9);
+      var lensCost = packs * price;
+      return { days: days, months: months, wornDays: wornDays, lenses: lenses, packs: packs, packSize: packSize, price: price, usedBulk: usedBulk, lensCost: lensCost, solCost: 0, cost: lensCost };
+    }
+    var pairs = months * 2;
+    var packsM = Math.ceil(pairs / m.packSize - 1e-9);
+    var lensCostM = packsM * m.price;
+    var bottles = months;
+    var solCost = solOn ? bottles * solPrice : 0;
+    return { days: days, months: months, wornDays: days, lenses: pairs, packs: packsM, packSize: m.packSize, price: m.price, usedBulk: false, lensCost: lensCostM, bottles: bottles, solCost: solCost, cost: lensCostM + solCost };
+  }
+  function lensTexts(m, r, solOn) {
+    if (m.replacement === 'daily') {
+      return {
+        qty: '착용 ' + RC3.trimNum(r.wornDays) + '일 \u00D7 양안 2개 = ' + RC3.trimNum(r.lenses) + '개',
+        unit: r.packs + '팩' + (r.usedBulk ? '(90P)' : '') + ' \u00D7 ' + RC3.krw(r.price)
+      };
+    }
+    var unit = r.packs + '팩 \u00D7 ' + RC3.krw(r.price) + (solOn ? ' + 관리액 ' + r.bottles + '병 ' + RC3.krw(r.solCost) : ' \u00B7 관리액 제외');
+    return {
+      qty: r.months + '개월 \u00B7 양안 ' + r.lenses + '개',
+      unit: unit
+    };
+  }
+  function lensFormula(m, r, solOn, solPrice) {
+    if (m.replacement === 'daily') {
+      return '착용 ' + RC3.trimNum(r.wornDays) + '일 \u00D7 양안 2개 = ' + RC3.trimNum(r.lenses) + '개 \u00F7 ' + r.packSize + '매 \u2192 ' + r.packs + '팩 \u00D7 ' + RC3.krw(r.price) + ' = ' + RC3.krw(r.cost);
+    }
+    var s = r.months + '개월 \u00D7 양안 2개 = ' + r.lenses + '개 \u00F7 ' + r.packSize + '매 \u2192 ' + r.packs + '팩 \u00D7 ' + RC3.krw(r.price) + ' = ' + RC3.krw(r.lensCost);
+    if (solOn) s += ' + 관리액 ' + r.bottles + '병 \u00D7 ' + RC3.krw(solPrice) + ' = ' + RC3.krw(r.solCost);
+    else s += ' (관리액 미포함)';
+    s += ' = ' + RC3.krw(r.cost);
+    return s;
+  }
+
+  /* ---------- 요약(정렬·AI 1위 선정·차액) ---------- */
+  function cgmSummary(data, years, bundle) {
+    var list = data.models.map(function (m) { return { m: m, r: cgmCalc(m, years, bundle) }; });
+    var ordered = rankByCost(list);
+    var winner = ordered[0];
+    var aiPos = 0;
+    for (var i = 0; i < ordered.length; i++) {
+      if (ordered[i].m.genrankRank === 1) { aiPos = i; break; }
+    }
+    return {
+      ordered: ordered, winner: winner, ai: ordered[aiPos], aiPos: aiPos,
+      cond: years + '년 \u00B7 꾸러미 ' + (bundle ? '적용' : '미적용'),
+      query: 'y=' + years + (bundle ? '&bundle=1' : '')
+    };
+  }
+  function printerSummary(data, monthly, deduct) {
+    var list = data.models.map(function (m) { return { m: m, r: printerCalc(m, monthly, deduct) }; });
+    var ordered = list.slice().sort(function (a, b) {
+      if (a.r.cost !== b.r.cost) return a.r.cost - b.r.cost;
+      return a.m.genrankRank - b.m.genrankRank;
+    });
+    var aiBest = ordered.slice().sort(function (a, b) { return a.m.genrankRank - b.m.genrankRank; })[0];
+    return {
+      ordered: ordered, winner: ordered[0], ai: aiBest, aiPos: ordered.indexOf(aiBest),
+      cond: '월 ' + RC3.fmt(monthly) + '장 \u00B7 동봉 잉크 ' + (deduct ? '차감' : '미차감'),
+      query: 'm=' + monthly + '&inc=' + (deduct ? '1' : '0')
+    };
+  }
+  function contactsSummary(data, w, years, solOn, bulk90On) {
+    var solPrice = (data.solution && data.solution.price) || 5000;
+    var list = data.models.map(function (m) { return { m: m, r: lensCalc(m, w, years, solOn, bulk90On, solPrice) }; });
+    var ordered = list.slice().sort(function (a, b) {
+      if (a.r.cost !== b.r.cost) return a.r.cost - b.r.cost;
+      return a.m.genrankRank - b.m.genrankRank;
+    });
+    var aiPos = 0;
+    for (var i = 0; i < ordered.length; i++) {
+      if (ordered[i].m.genrankRank === 1) { aiPos = i; break; }
+    }
+    return {
+      ordered: ordered, winner: ordered[0], ai: ordered[aiPos], aiPos: aiPos,
+      cond: '주 ' + w + '일 \u00B7 ' + years + '년 \u00B7 관리액 ' + (solOn ? '포함' : '제외') + (bulk90On ? ' \u00B7 토탈원 90P' : ''),
+      query: 'w=' + w + '&y=' + years + '&sol=' + (solOn ? '1' : '0') + '&b90=' + (bulk90On ? '1' : '0')
+    };
+  }
+  function evalCondition(data, cat, query) {
+    var p = parseQuery(query);
+    var s = null;
+    if (cat === 'cgm' && data && data.cgm) {
+      var y = parseInt(p.y, 10);
+      if (!(y >= 1 && y <= 3)) y = 3;
+      s = cgmSummary(data.cgm, y, p.bundle === '1');
+    } else if (cat === 'printer' && data && data.printer) {
+      var m = parseInt(p.m, 10);
+      if (!(m >= 50 && m <= 500)) m = 100;
+      m = Math.round(m / 10) * 10;
+      s = printerSummary(data.printer, m, p.inc !== '0');
+    } else if (cat === 'contacts' && data && data.contacts) {
+      var w = parseInt(p.w, 10);
+      if (!(w >= 1 && w <= 7)) w = 7;
+      var yy = parseInt(p.y, 10);
+      if (!(yy >= 1 && yy <= 3)) yy = 3;
+      s = contactsSummary(data.contacts, w, yy, p.sol !== '0', p.b90 === '1');
+    }
+    if (s) s.cat = cat;
+    return s;
+  }
+  function sameBudgetText(winner, ai) {
+    if (!winner || !ai || ai === winner) return '';
+    var y = ai.r.cost / winner.r.cost * 3;
+    return ' 같은 3년 예산 ' + RC3.krw(ai.r.cost) + '이면 진짜 1위(' + winner.m.label + ')를 ' + RC3.dec(y, 1) + '년 쓸 수 있습니다.';
+  }
+
+  /* ==========================================================================
+     주간 변동(GenRank API 응답 previous_rank·history에서 계산)
+     ========================================================================== */
+  function deltaText(d) {
+    if (d === null || d === undefined) return '신규';
+    if (d === 0) return '동일';
+    return d > 0 ? '\u25B2' + d : '\u25BC' + (-d);
+  }
+  RC3.weekDelta = function (m) {
+    if (m.prevRank === null || m.prevRank === undefined) return null;
+    return m.prevRank - m.genrankRank;
+  };
+  RC3.windowDelta = function (m) {
+    if (m.firstRank === null || m.firstRank === undefined) return null;
+    return m.firstRank - m.genrankRank;
+  };
+  function weekMovesAll(data) {
+    var parts = [];
+    ['cgm', 'printer', 'contacts'].forEach(function (cat) {
+      if (!data[cat] || !data[cat].models) return;
+      data[cat].models.forEach(function (m) {
+        var d = RC3.weekDelta(m);
+        if (d !== null && d !== 0) {
+          parts.push(deltaText(d) + ' ' + m.label + ' (' + m.prevRank + '\u2192' + m.genrankRank + ')');
+        }
+      });
+    });
+    return parts.length ? parts.join(' \u00B7 ') : '순위 변동 없음(전주와 동일)';
+  }
+  RC3.revisitText = function (data) {
+    var lv = RC3.storeGet(VISIT_KEY, null);
+    if (!lv || !lv.at) {
+      return '첫 방문입니다. 조건을 저장하거나 체크리스트를 체크해 두면, 다음 방문 때 지난 방문 대비 순위가 바뀌었는지 여기서 바로 알려 드립니다.';
+    }
+    var base = '지난 방문 ' + RC3.fmtDate(lv.at) + ' (GenRank ' + lv.week + ' 주차)';
+    if (lv.week === data.week) {
+      return base + '과 같은 주차입니다 \u2014 순위 변동 없음. 새 주차는 일요일 00:00 KST에 반영됩니다.';
+    }
+    return base + ' 이후 새 주차(' + data.week + ')가 반영되었습니다 \u2014 이번 주 변동: ' + weekMovesAll(data);
+  };
+  RC3.touchVisit = function (data) {
+    RC3.storeSet(VISIT_KEY, { at: new Date().toISOString(), week: data.week });
+  };
+  RC3.applyRevisit = function (data) {
+    var txt = RC3.revisitText(data);
+    ['revisit-msg', 'revisit-msg-mini'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.textContent = txt;
+    });
+    RC3.touchVisit(data);
+  };
+
+  /* ==========================================================================
+     저장한 비교 목록 (localStorage) — 랜딩 '저장한 내 조건으로 바로 보기' + 상세 미니 목록
+     ========================================================================== */
+  RC3.getSaved = function () {
+    var arr = RC3.storeGet(SAVED_KEY, []);
+    return Object.prototype.toString.call(arr) === '[object Array]' ? arr : [];
+  };
+  function makeSavedItem(cat, s) {
+    return {
+      id: cat + '|' + s.query,
+      cat: cat, query: s.query, cond: s.cond,
+      winner: { name: s.winner.m.label, cost: s.winner.r.cost, aiRank: s.winner.m.genrankRank },
+      ai: { name: s.ai.m.label, cost: s.ai.r.cost, pos: s.aiPos + 1 },
+      week: RC3.week, savedAt: new Date().toISOString()
+    };
+  }
+  RC3.saveCondition = function (cat, s) {
+    var arr = RC3.getSaved();
+    var item = makeSavedItem(cat, s);
+    var out = arr.filter(function (x) { return x.id !== item.id; });
+    out.unshift(item);
+    if (out.length > 12) out = out.slice(0, 12);
+    var ok = RC3.storeSet(SAVED_KEY, out);
+    return ok;
+  };
+  RC3.renderSaved = function (data) {
+    var arr = RC3.getSaved();
+    /* 상세 페이지의 데이터는 해당 카테고리 모델만 담고 있어, 저장 항목 재계산용 래퍼를 만든다 */
+    var evalData = data.cgm ? data : (function () { var o = {}; o[data.cat] = data; return o; })();
+    ['saved-list', 'saved-list-mini'].forEach(function (id) {
+      var ul = document.getElementById(id);
+      if (!ul) return;
+      var base = id === 'saved-list-mini' ? '../' : '';
+      var html = '';
+      arr.forEach(function (it) {
+        var now = evalCondition(evalData, it.cat, it.query);
+        var href = base + it.cat + '/?' + it.query;
+        var status, cls;
+        if (!now) {
+          if (data.cat && it.cat !== data.cat) {
+            status = '저장 때 ' + it.winner.name + ' ' + RC3.krw(it.winner.cost) + ' \u00B7 ' + (CAT_LABEL[it.cat] || it.cat) + ' 영수증을 열어 지금 순위 확인';
+            cls = 'saved-same';
+          } else {
+            status = '지금 데이터로 다시 계산하지 못했습니다';
+            cls = 'saved-changed';
+          }
+        } else {
+          var sameWinner = now.winner.m.label === it.winner.name && now.winner.r.cost === it.winner.cost;
+          var sameAi = (now.aiPos + 1) === it.ai.pos;
+          if (sameWinner && sameAi) {
+            status = '지난 방문과 동일 \u2014 변동 없음 (GenRank ' + it.week + ' 주차)';
+            cls = 'saved-same';
+          } else {
+            status = '변동 있음: 저장 때 ' + it.winner.name + ' ' + RC3.krw(it.winner.cost) + ' \u2192 지금 ' + now.winner.m.label + ' ' + RC3.krw(now.winner.r.cost) + ' \u00B7 AI 1위 ' + it.ai.pos + '위 \u2192 ' + (now.aiPos + 1) + '위 (GenRank ' + data.week + ' 주차)';
+            cls = 'saved-changed';
+          }
+        }
+        html += '<li class="saved-item">'
+          + '<a class="saved-link" href="' + escAttr(href) + '">' + escHtml(CAT_LABEL[it.cat] || it.cat) + ' \u00B7 ' + escHtml(it.cond) + ' \u2192 ' + escHtml(now ? now.winner.m.label : it.winner.name) + ' ' + RC3.krw(now ? now.winner.r.cost : it.winner.cost) + '</a>'
+          + '<span class="saved-meta ' + cls + '">' + escHtml(status) + ' \u00B7 저장 ' + escHtml(RC3.fmtDate(it.savedAt)) + '</span>'
+          + '<button class="saved-del" type="button" data-del="' + escAttr(it.id) + '" aria-label="저장한 비교 삭제">\uc0AD\uc81C</button>'
+          + '</li>';
+      });
+      ul.innerHTML = html;
+    });
+    var count = document.getElementById('saved-count');
+    if (count) count.textContent = String(arr.length);
+    ['saved-empty', 'saved-empty-mini'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.hidden = arr.length > 0;
+    });
+  };
+  RC3.wireSavedLists = function (data) {
+    ['saved-list', 'saved-list-mini'].forEach(function (id) {
+      var ul = document.getElementById(id);
+      if (!ul) return;
+      ul.addEventListener('click', function (e) {
+        var t = e.target;
+        while (t && t !== ul && !(t.getAttribute && t.getAttribute('data-del'))) t = t.parentNode;
+        if (t && t !== ul && t.getAttribute && t.getAttribute('data-del')) {
+          var delId = t.getAttribute('data-del');
+          var arr = RC3.getSaved().filter(function (x) { return x.id !== delId; });
+          RC3.storeSet(SAVED_KEY, arr);
+          RC3.renderSaved(data);
+        }
+      });
+    });
+  };
+
+  /* ==========================================================================
+     결과 후 실행 CTA — 공식 판매가 재확인 · 영수증 텍스트 복사 · 조건 링크 · 체크리스트
+     ========================================================================== */
+  function receiptText(catLabel, s, data) {
+    var lines = [];
+    lines.push('\u25A0 고른 뒤 3년: 진짜 유지비 1위 \u2014 ' + catLabel);
+    lines.push('조건: ' + s.cond);
+    lines.push('GenRank 한국 인덱스 ' + data.week + ' 주차 \u00B7 공식 판매가 ' + data.collected + ' 확인');
+    lines.push('진짜 유지비 1위: ' + s.winner.m.label + ' ' + RC3.krw(s.winner.r.cost) + ' (AI 추천 ' + s.winner.m.genrankRank + '위 \u00B7 점수 ' + RC3.dec(s.winner.m.score, 1) + ')');
+    if (s.aiPos === 0) {
+      lines.push('AI 추천 1위: ' + s.ai.m.label + ' \u2014 진짜 유지비 1위와 동일');
+    } else {
+      lines.push('AI 추천 1위: ' + s.ai.m.label + ' ' + RC3.krw(s.ai.r.cost) + ' (' + (s.aiPos + 1) + '위) \u2192 차액 ' + RC3.krw(s.ai.r.cost - s.winner.r.cost) + ' \u00B7 같은 예산이면 ' + RC3.dec(s.ai.r.cost / s.winner.r.cost * 3, 1) + '년');
+    }
+    lines.push('순위: ' + s.ordered.map(function (it, i) { return (i + 1) + ') ' + it.m.label + ' ' + RC3.krw(it.r.cost); }).join(' \u00B7 '));
+    lines.push('출처: GenRank.com 한국 인덱스 ' + data.week + ' 주차 \u00B7 공식 판매가 ' + data.collected + ' 확인');
+    lines.push(location.href.split('#')[0]);
+    return lines.join('\n');
+  }
+  function updateCta(catLabel, data, s) {
+    var wn = document.getElementById('cta-winner');
+    if (!wn) return;
+    wn.textContent = s.winner.m.label;
+    var wc = document.getElementById('cta-winner-cost');
+    if (wc) wc.textContent = RC3.krw(s.winner.r.cost);
+    var sub = document.getElementById('cta-sub');
+    if (sub) {
+      var lead = s.aiPos > 0
+        ? ('AI 1위 ' + s.ai.m.label + ' ' + RC3.krw(s.ai.r.cost) + '보다 ' + RC3.krw(s.ai.r.cost - s.winner.r.cost) + ' 덜 냅니다')
+        : 'AI 추천 1위와 같은 모델입니다';
+      sub.textContent = lead + ' \u00B7 구매 전에 아래 4가지를 바로 하세요.';
+    }
+    var links = s.winner.m.official || [];
+    var aiLinks = s.ai.m.official || [];
+    var off = document.getElementById('cta-official');
+    var offModel = document.getElementById('cta-official-model');
+    if (off && links.length) off.setAttribute('href', links[0].url);
+    if (offModel) offModel.textContent = s.winner.m.label;
+    var box = document.getElementById('cta-links');
+    if (box) {
+      var parts = links.slice(0, 4).map(function (o) {
+        return '<a href="' + escAttr(o.url) + '" target="_blank" rel="noopener noreferrer">' + escHtml(o.label) + '</a>';
+      });
+      if (aiLinks.length && s.ai !== s.winner) {
+        parts.push('<a href="' + escAttr(aiLinks[0].url) + '" target="_blank" rel="noopener noreferrer">AI 1위 ' + escHtml(s.ai.m.label) + ' 공식 판매가</a>');
+      }
+      box.innerHTML = parts.join(' \u00B7 ');
+    }
+  }
+  function wireDoNext(catLabel, data, getSummary) {
+    var msg = document.getElementById('cta-msg');
+    function setMsg(t) { if (msg) msg.textContent = t; }
+    var copyBtn = document.getElementById('cta-copy');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function () {
+        var s = getSummary();
+        var text = receiptText(catLabel, s, data);
+        RC3.copy(text).then(function () {
+          setMsg('\uBCF5\uC0AC\uB428! 영수증 텍스트를 클립보드에 복사했습니다 \u2014 가족\u00B7친구 공유나 장보기 체크리스트에 붙여 넣으세요.');
+        }).catch(function () {
+          setMsg('클립보드 복사가 막혀 있습니다. 페이지의 영수증 내용을 길게 눌러 직접 복사해 주세요.');
+        });
+      });
+    }
+    var linkBtn = document.getElementById('cta-link');
+    if (linkBtn) {
+      linkBtn.addEventListener('click', function () {
+        var s = getSummary();
+        RC3.syncUrl(s.query);
+        var url = location.href.split('#')[0];
+        RC3.copy(url).then(function () {
+          setMsg('현재 조건 링크를 복사했습니다 \u2014 ' + url);
+        }).catch(function () {
+          setMsg('주소창의 링크를 복사해 주세요 \u2014 ' + url);
+        });
+      });
+    }
+    /* 구매 전 30초 체크리스트 — 체크 상태를 localStorage에 저장 */
+    var box = RC3.storeGet(CHECK_KEY, {});
+    if (!box || typeof box !== 'object') box = {};
+    var st = (box[data.cat] && typeof box[data.cat] === 'object') ? box[data.cat] : {};
+    RC3.qsa('[data-check]').forEach(function (cb) {
+      var k = cb.getAttribute('data-check');
+      cb.checked = !!st[k];
+      cb.addEventListener('change', function () {
+        st[k] = cb.checked;
+        box[data.cat] = st;
+        var ok = RC3.storeSet(CHECK_KEY, box);
+        setMsg(ok ? '체크리스트를 이 브라우저에 저장했습니다.' : '저장(localStorage)이 차단되어 이번 방문 동안만 체크가 유지됩니다.');
+      });
+    });
+    RC3.refreshStorageNotes();
+  }
+  function afterRender(catLabel, data, s) {
+    updateCta(catLabel, data, s);
+  }
+
+  /* ==========================================================================
+     빈 필터 결과 · 필터 초기화
+     ========================================================================== */
+  function wireFilter(ledger) {
+    var input = document.getElementById('model-filter');
+    var clear = document.getElementById('filter-clear');
+    var empty = document.getElementById('empty-state');
+    var emptyQ = document.getElementById('empty-q');
+    var reset = document.getElementById('empty-reset');
+    if (!input || !ledger) return { apply: function () {} };
+    function apply() {
+      var q = (input.value || '').trim().toLowerCase();
+      var items = RC3.qsa('.ledger-item', ledger);
+      var shown = 0;
+      items.forEach(function (li) {
+        var hay = (li.getAttribute('data-search') || '').toLowerCase();
+        var ok = !q || hay.indexOf(q) !== -1;
+        li.hidden = !ok;
+        if (ok) shown++;
+      });
+      if (clear) clear.hidden = !q;
+      if (empty) empty.hidden = shown !== 0;
+      if (emptyQ) emptyQ.textContent = input.value.trim();
+      ledger.hidden = shown === 0;
+    }
+    input.addEventListener('input', apply);
+    if (clear) clear.addEventListener('click', function () { input.value = ''; apply(); input.focus(); });
+    if (reset) reset.addEventListener('click', function () { input.value = ''; apply(); input.focus(); });
+    return { apply: apply };
+  }
+
+  /* ==========================================================================
+     CGM (연속혈당측정기)
+     ========================================================================== */
+  function initCGM(data) {
+    var params = new URLSearchParams(location.search);
+    var years = 3, bundle = false, bad = false;
+    if (params.has('y')) {
+      var py = params.get('y');
+      if (/^[123]$/.test(py)) years = parseInt(py, 10); else bad = true;
+    }
+    if (params.has('bundle')) {
+      var pb = params.get('bundle');
+      if (pb === '1') bundle = true;
+      else if (pb === '0') bundle = false;
+      else bad = true;
+    }
+    var elYears = document.getElementById('years');
+    var elBundle = document.getElementById('bundle');
+    var elYearsOut = document.getElementById('years-out');
+    var elVerdict = document.getElementById('verdict');
+    var ledger = document.getElementById('ledger');
+    var insAdult = RC3.qsa('[data-ins="adult"]');
+    var insMinor = RC3.qsa('[data-ins="minor"]');
+    var insLabels = RC3.qsa('[data-ins-label]');
+    var filter = wireFilter(ledger);
+
+    elYears.value = String(years);
+    elBundle.checked = bundle;
+
+    function query() { return 'y=' + years + (bundle ? '&bundle=1' : ''); }
+    function summary() { return cgmSummary(data, years, bundle); }
+
+    function render() {
+      var days = years * 365;
+      var s = summary();
+      s.ordered.forEach(function (item, i) {
+        var el = ledger.querySelector('.ledger-item[data-model="' + item.m.id + '"]');
+        if (!el) return;
+        RC3.setRank(el, i);
+        RC3.set(el, 'tco', RC3.krw(item.r.cost));
+        RC3.set(el, 'per', '하루 ' + RC3.krw(Math.round(item.r.cost / days)));
+        var t = cgmTexts(item.m, item.r, bundle);
+        RC3.set(el, 'qty', t.qty);
+        RC3.set(el, 'unit', t.unit);
+        RC3.set(el, 'formula', cgmFormula(item.m, item.r, bundle));
+        ledger.appendChild(el);
+      });
+
+      elYearsOut.textContent = years + '년 \u00B7 ' + RC3.fmt(days) + '일';
+      insAdult.forEach(function (x) { x.textContent = RC3.krw(days * data.insurance.adult); });
+      insMinor.forEach(function (x) { x.textContent = RC3.krw(days * data.insurance.minor); });
+      insLabels.forEach(function (x) { x.textContent = years + '년(' + RC3.fmt(days) + '일)'; });
+
+      var winner = s.winner, ai = s.ai, aiPos = s.aiPos;
+      var html = '지금 조건(' + years + '년 \u00B7 꾸러미 ' + (bundle ? '적용' : '미적용') + '): 진짜 유지비 1위는 <b>' + winner.m.display + ' ' + RC3.krw(winner.r.cost) + '</b>. ';
+      if (ai === winner) {
+        html += 'AI 추천 1위 <b>' + ai.m.display + '</b>가 그대로 1위입니다.';
+      } else {
+        html += 'AI 추천 1위 <b>' + ai.m.display + '</b>은 ' + (aiPos + 1) + '위(' + RC3.krw(ai.r.cost) + ')로 <span class="v-red">' + RC3.krw(ai.r.cost - winner.r.cost) + ' 더 듭니다</span>.';
+        html += sameBudgetText(winner, ai);
+      }
+      if (winner.m.unverified) {
+        html += ' 1위 금액에는 별도·미확인 비용이 있어 실제 지출은 더 큽니다.';
+      }
+      elVerdict.innerHTML = html;
+      filter.apply();
+      afterRender(data.catLabel, data, s);
+    }
+
+    elYears.addEventListener('input', function () { years = parseInt(elYears.value, 10); render(); RC3.syncUrl(query()); });
+    elBundle.addEventListener('change', function () { bundle = elBundle.checked; render(); RC3.syncUrl(query()); });
+    RC3.wireShare(query);
+
+    var saveBtn = document.getElementById('save-btn');
+    if (saveBtn) {
+      saveBtn.addEventListener('click', function () {
+        var s = summary();
+        var ok = RC3.saveCondition('cgm', s);
+        var m = document.getElementById('save-msg');
+        if (m) m.textContent = ok
+          ? '저장했습니다 — 다음 방문 때 ' + data.catLabel + '의 [저장된 비교]에서 바로 열 수 있습니다 (' + RC3.getSaved().length + '개 저장됨).'
+          : '저장(localStorage)이 차단되어 이번 방문 동안만 저장됩니다. [현재 조건 링크 공유]로 링크를 복사해 두세요.';
+        RC3.renderSaved(data);
+      });
+    }
+    RC3.renderSaved(data);
+    RC3.wireSavedLists(data);
+    wireDoNext(data.catLabel, data, summary);
+    RC3.applyRevisit(data);
+
+    render();
+    if (bad) {
+      RC3.notice('지원하지 않는 조건이 링크에 들어 있어 기본값(3년 · 꾸러미 미적용)으로 되돌렸습니다. 아래 영수증은 되돌린 조건으로 계산했습니다.');
+    }
+  }
+
+  /* ==========================================================================
+     프린터
+     ========================================================================== */
   function initPrinter(data) {
     var params = new URLSearchParams(location.search);
     var monthly = 100, deduct = true, bad = false;
@@ -327,19 +809,17 @@
     var elVerdict = document.getElementById('verdict');
     var ledger = document.getElementById('ledger');
     var presets = RC3.qsa('[data-preset]');
+    var filter = wireFilter(ledger);
 
     elMonthly.value = String(monthly);
     elDeduct.checked = deduct;
 
     function query() { return 'm=' + monthly + '&inc=' + (deduct ? '1' : '0'); }
+    function summary() { return printerSummary(data, monthly, deduct); }
 
     function render() {
-      var list = data.models.map(function (m) { return { m: m, r: printerCalc(m, monthly, deduct) }; });
-      var ordered = list.slice().sort(function (a, b) {
-        if (a.r.cost !== b.r.cost) return a.r.cost - b.r.cost;
-        return a.m.genrankRank - b.m.genrankRank;
-      });
-      ordered.forEach(function (item, i) {
+      var s = summary();
+      s.ordered.forEach(function (item, i) {
         var el = ledger.querySelector('.ledger-item[data-model="' + item.m.id + '"]');
         if (!el) return;
         RC3.setRank(el, i);
@@ -360,16 +840,17 @@
         b.setAttribute('aria-pressed', String(parseInt(b.getAttribute('data-preset'), 10) === monthly));
       });
 
-      var winner = ordered[0];
-      var aiBest = ordered.slice().sort(function (a, b) { return a.m.genrankRank - b.m.genrankRank; })[0];
-      var aiPos = ordered.indexOf(aiBest);
+      var winner = s.winner, aiBest = s.ai, aiPos = s.aiPos;
       var html = '지금 조건(월 ' + RC3.fmt(monthly) + '장 \u00B7 동봉 잉크 ' + (deduct ? '차감' : '미차감') + '): 진짜 유지비 1위는 <b>' + winner.m.display + ' ' + RC3.krw(winner.r.cost) + '</b>. ';
       if (aiBest === winner) {
         html += 'AI 추천 최상위 문서 프린터 <b>' + aiBest.m.display + '</b>가 그대로 1위입니다.';
       } else {
         html += 'AI 추천 최상위 문서 프린터 <b>' + aiBest.m.display + '(AI #' + aiBest.m.genrankRank + ')</b>은 ' + (aiPos + 1) + '위(' + RC3.krw(aiBest.r.cost) + ')로 <span class="v-red">' + RC3.krw(aiBest.r.cost - winner.r.cost) + ' 더 듭니다</span>. AI 추천 #' + winner.m.genrankRank + ' 모델이 1위입니다.';
+        html += sameBudgetText(winner, aiBest);
       }
       elVerdict.innerHTML = html;
+      filter.apply();
+      afterRender(data.catLabel, data, s);
     }
 
     elMonthly.addEventListener('input', function () {
@@ -392,6 +873,23 @@
     });
     RC3.wireShare(query);
 
+    var saveBtn = document.getElementById('save-btn');
+    if (saveBtn) {
+      saveBtn.addEventListener('click', function () {
+        var s = summary();
+        var ok = RC3.saveCondition('printer', s);
+        var m = document.getElementById('save-msg');
+        if (m) m.textContent = ok
+          ? '저장했습니다 — 다음 방문 때 ' + data.catLabel + '의 [저장된 비교]에서 바로 열 수 있습니다 (' + RC3.getSaved().length + '개 저장됨).'
+          : '저장(localStorage)이 차단되어 이번 방문 동안만 저장됩니다. [현재 조건 링크 공유]로 링크를 복사해 두세요.';
+        RC3.renderSaved(data);
+      });
+    }
+    RC3.renderSaved(data);
+    RC3.wireSavedLists(data);
+    wireDoNext(data.catLabel, data, summary);
+    RC3.applyRevisit(data);
+
     render();
     if (bad) {
       RC3.notice('지원하지 않는 조건이 링크에 들어 있어 기본값(월 100장 \u00B7 동봉 잉크 차감)으로 되돌렸습니다. 아래 영수증은 되돌린 조건으로 계산했습니다.');
@@ -401,55 +899,6 @@
   /* ==========================================================================
      콘택트렌즈
      ========================================================================== */
-  function lensCalc(m, w, years, solOn, bulk90On) {
-    var days = years * 365;
-    var months = years * 12;
-    if (m.replacement === 'daily') {
-      var wornDays = days * w / 7;
-      var lenses = wornDays * 2;
-      var packSize = m.packSize;
-      var price = m.price;
-      var usedBulk = false;
-      if (bulk90On && m.bulk) {
-        packSize = m.bulk.packSize;
-        price = m.bulk.price;
-        usedBulk = true;
-      }
-      var packs = Math.ceil(lenses / packSize - 1e-9);
-      var lensCost = packs * price;
-      return { days: days, months: months, wornDays: wornDays, lenses: lenses, packs: packs, packSize: packSize, price: price, usedBulk: usedBulk, lensCost: lensCost, solCost: 0, cost: lensCost };
-    }
-    var pairs = months * 2;
-    var packsM = Math.ceil(pairs / m.packSize - 1e-9);
-    var lensCostM = packsM * m.price;
-    var bottles = months;
-    var solCost = solOn ? bottles * 5000 : 0;
-    return { days: days, months: months, wornDays: days, lenses: pairs, packs: packsM, packSize: m.packSize, price: m.price, usedBulk: false, lensCost: lensCostM, bottles: bottles, solCost: solCost, cost: lensCostM + solCost };
-  }
-  function lensTexts(m, r, solOn) {
-    if (m.replacement === 'daily') {
-      return {
-        qty: '착용 ' + RC3.trimNum(r.wornDays) + '일 \u00D7 양안 2개 = ' + RC3.trimNum(r.lenses) + '개',
-        unit: r.packs + '팩' + (r.usedBulk ? '(90P)' : '') + ' \u00D7 ' + RC3.krw(r.price)
-      };
-    }
-    var unit = r.packs + '팩 \u00D7 ' + RC3.krw(r.price) + (solOn ? ' + 관리액 ' + r.bottles + '병 ' + RC3.krw(r.solCost) : ' \u00B7 관리액 제외');
-    return {
-      qty: r.months + '개월 \u00B7 양안 ' + r.lenses + '개',
-      unit: unit
-    };
-  }
-  function lensFormula(m, r, solOn) {
-    if (m.replacement === 'daily') {
-      return '착용 ' + RC3.trimNum(r.wornDays) + '일 \u00D7 양안 2개 = ' + RC3.trimNum(r.lenses) + '개 \u00F7 ' + r.packSize + '매 \u2192 ' + r.packs + '팩 \u00D7 ' + RC3.krw(r.price) + ' = ' + RC3.krw(r.cost);
-    }
-    var s = r.months + '개월 \u00D7 양안 2개 = ' + r.lenses + '개 \u00F7 ' + r.packSize + '매 \u2192 ' + r.packs + '팩 \u00D7 ' + RC3.krw(r.price) + ' = ' + RC3.krw(r.lensCost);
-    if (solOn) s += ' + 관리액 ' + r.bottles + '병 \u00D7 ' + RC3.krw(5000) + ' = ' + RC3.krw(r.solCost);
-    else s += ' (관리액 미포함)';
-    s += ' = ' + RC3.krw(r.cost);
-    return s;
-  }
-
   function initContacts(data) {
     var params = new URLSearchParams(location.search);
     var w = 7, years = 3, solOn = true, bulk90On = false, bad = false;
@@ -479,6 +928,8 @@
     var elBeMain = document.getElementById('be-main');
     var elBeSub = document.getElementById('be-sub');
     var ledger = document.getElementById('ledger');
+    var filter = wireFilter(ledger);
+    var solPrice = (data.solution && data.solution.price) || 5000;
 
     elW.value = String(w);
     elY.value = String(years);
@@ -486,14 +937,12 @@
     el90.checked = bulk90On;
 
     function query() { return 'w=' + w + '&y=' + years + '&sol=' + (solOn ? '1' : '0') + '&b90=' + (bulk90On ? '1' : '0'); }
+    function summary() { return contactsSummary(data, w, years, solOn, bulk90On); }
 
     function render() {
       var days = years * 365;
-      var list = data.models.map(function (m) { return { m: m, r: lensCalc(m, w, years, solOn, bulk90On) }; });
-      var ordered = list.slice().sort(function (a, b) {
-        if (a.r.cost !== b.r.cost) return a.r.cost - b.r.cost;
-        return a.m.genrankRank - b.m.genrankRank;
-      });
+      var s = summary();
+      var ordered = s.ordered;
       ordered.forEach(function (item, i) {
         var el = ledger.querySelector('.ledger-item[data-model="' + item.m.id + '"]');
         if (!el) return;
@@ -503,24 +952,24 @@
         var t = lensTexts(item.m, item.r, solOn);
         RC3.set(el, 'qty', t.qty);
         RC3.set(el, 'unit', t.unit);
-        RC3.set(el, 'formula', lensFormula(item.m, item.r, solOn));
+        RC3.set(el, 'formula', lensFormula(item.m, item.r, solOn, solPrice));
         ledger.appendChild(el);
       });
 
       elWOut.textContent = '주 ' + w + '일 착용' + (w === 7 ? ' (매일)' : '');
       elYOut.textContent = years + '년 \u00B7 ' + RC3.fmt(days) + '일';
 
-      /* 손익분기: AI 1위 원데이(오아시스) vs 최저가 한달용 */
-      var oasys = null, monthlyBest = null;
-      list.forEach(function (it) {
-        if (it.m.genrankRank === 1) oasys = it;
+      /* 손익분기: AI 1위 원데이(rank==1) vs 최저가 한달용 */
+      var oasys = s.ai;
+      var monthlyBest = null;
+      ordered.forEach(function (it) {
         if (it.m.replacement === 'monthly' && (!monthlyBest || it.r.cost < monthlyBest.r.cost)) monthlyBest = it;
       });
-      var full = lensCalc(oasys.m, 7, years, solOn, false);
+      var full = lensCalc(oasys.m, 7, years, solOn, false, solPrice);
       var wStar = monthlyBest.r.cost / full.cost * 7;
       var beMain;
       if (monthlyBest.r.cost >= full.cost) {
-        beMain = '주 7일을 모두 착용해도 AI 1위 원데이(' + oasys.m.short + ')가 더 저렴합니다 — 손익분기 역전은 없습니다.';
+        beMain = '주 7일을 모두 착용해도 AI 1위 원데이(' + oasys.m.short + ')가 더 저렴합니다 \u2014 손익분기 역전은 없습니다.';
       } else if (wStar <= 1 + 1e-9) {
         beMain = '주 1일만 착용해도 한달용이 더 저렴합니다 (손익분기 주 ' + RC3.wtext(wStar) + '일).';
       } else {
@@ -537,16 +986,19 @@
       }
       elBeSub.textContent = beSub;
 
-      var winner = ordered[0];
-      var aiPos = ordered.indexOf(oasys);
+      var winner = s.winner;
+      var aiPos = s.aiPos;
       var cond = '주 ' + w + '일 \u00B7 ' + years + '년 \u00B7 관리액 ' + (solOn ? '포함' : '제외') + (bulk90On ? ' \u00B7 토탈원 90P' : '');
       var html = '지금 조건(' + cond + '): 진짜 유지비 1위는 <b>' + winner.m.short + ' ' + RC3.krw(winner.r.cost) + '</b>. ';
       if (oasys === winner) {
         html += 'AI 추천 1위 <b>' + oasys.m.short + '</b>가 그대로 1위입니다.';
       } else {
         html += 'AI 추천 1위 <b>' + oasys.m.short + '</b>는 ' + (aiPos + 1) + '위(' + RC3.krw(oasys.r.cost) + ')로 <span class="v-red">' + RC3.krw(oasys.r.cost - winner.r.cost) + ' 더 듭니다</span>.';
+        html += sameBudgetText(winner, oasys);
       }
       elVerdict.innerHTML = html;
+      filter.apply();
+      afterRender(data.catLabel, data, s);
     }
 
     elW.addEventListener('input', function () { w = parseInt(elW.value, 10); render(); RC3.syncUrl(query()); });
@@ -555,6 +1007,23 @@
     el90.addEventListener('change', function () { bulk90On = el90.checked; render(); RC3.syncUrl(query()); });
     RC3.wireShare(query);
 
+    var saveBtn = document.getElementById('save-btn');
+    if (saveBtn) {
+      saveBtn.addEventListener('click', function () {
+        var s = summary();
+        var ok = RC3.saveCondition('contacts', s);
+        var m = document.getElementById('save-msg');
+        if (m) m.textContent = ok
+          ? '저장했습니다 — 다음 방문 때 ' + data.catLabel + '의 [저장된 비교]에서 바로 열 수 있습니다 (' + RC3.getSaved().length + '개 저장됨).'
+          : '저장(localStorage)이 차단되어 이번 방문 동안만 저장됩니다. [현재 조건 링크 공유]로 링크를 복사해 두세요.';
+        RC3.renderSaved(data);
+      });
+    }
+    RC3.renderSaved(data);
+    RC3.wireSavedLists(data);
+    wireDoNext(data.catLabel, data, summary);
+    RC3.applyRevisit(data);
+
     render();
     if (bad) {
       RC3.notice('지원하지 않는 조건이 링크에 들어 있어 기본값(주 7일 \u00B7 3년 \u00B7 관리액 포함)으로 되돌렸습니다. 아래 영수증은 되돌린 조건으로 계산했습니다.');
@@ -562,34 +1031,161 @@
   }
 
   /* ==========================================================================
-     메인
+     랜딩 — 첫 화면 빠른 계산기 + 저장한 내 조건 + 지난 방문 대비 변경
      ========================================================================== */
-  function initHome() {
+  RC3.initHome = function (data) {
     RC3.wireShare(function () { return ''; });
-  }
+    RC3.week = data.week;
+
+    var elCgmY = document.getElementById('q-cgm-year');
+    var elCgmB = document.getElementById('q-cgm-bundle');
+    var elPrnM = document.getElementById('q-prn-monthly');
+    var elPrnD = document.getElementById('q-prn-deduct');
+    var elLenW = document.getElementById('q-len-w');
+    var elLenS = document.getElementById('q-len-sol');
+    if (!elCgmY || !elPrnM || !elLenW) return;
+
+    var st = {
+      cgm: { y: parseInt(elCgmY.value, 10) || 3, bundle: !!elCgmB.checked },
+      printer: { m: parseInt(elPrnM.value, 10) || 300, inc: !!elPrnD.checked },
+      contacts: { w: parseInt(elLenW.value, 10) || 2, y: 3, sol: !!elLenS.checked, b90: false }
+    };
+
+    function setText(id, html) {
+      var el = document.getElementById(id);
+      if (el) el.innerHTML = html;
+    }
+    function quickResultHtml(s) {
+      var txt = '진짜 1위 <b>' + escHtml(s.winner.m.label) + ' ' + RC3.krw(s.winner.r.cost) + '</b>';
+      if (s.aiPos > 0) {
+        txt += ' \u00B7 AI 1위 ' + escHtml(s.ai.m.label) + ' ' + RC3.krw(s.ai.r.cost) + '보다 <b>+' + RC3.krw(s.ai.r.cost - s.winner.r.cost) + '</b>';
+      } else {
+        txt += ' \u00B7 AI 1위와 동일';
+      }
+      return txt;
+    }
+    function renderQuick() {
+      var sc = cgmSummary(data.cgm, st.cgm.y, st.cgm.bundle);
+      setText('q-cgm-year-out', st.cgm.y + '년');
+      setText('q-cgm-res', quickResultHtml(sc));
+      var g1 = document.getElementById('q-cgm-go');
+      if (g1) g1.setAttribute('href', 'cgm/?' + sc.query);
+
+      var sp = printerSummary(data.printer, st.printer.m, st.printer.inc);
+      setText('q-prn-monthly-out', '월 ' + RC3.fmt(st.printer.m) + '장');
+      setText('q-prn-res', quickResultHtml(sp));
+      var g2 = document.getElementById('q-prn-go');
+      if (g2) g2.setAttribute('href', 'printer/?' + sp.query);
+
+      var sl = contactsSummary(data.contacts, st.contacts.w, st.contacts.y, st.contacts.sol, st.contacts.b90);
+      setText('q-len-w-out', '주 ' + st.contacts.w + '일');
+      setText('q-len-res', quickResultHtml(sl));
+      var g3 = document.getElementById('q-len-go');
+      if (g3) g3.setAttribute('href', 'contacts/?' + sl.query);
+    }
+    function syncControls() {
+      elCgmY.value = String(st.cgm.y);
+      elCgmB.checked = !!st.cgm.bundle;
+      elPrnM.value = String(st.printer.m);
+      elPrnD.checked = !!st.printer.inc;
+      elLenW.value = String(st.contacts.w);
+      elLenS.checked = !!st.contacts.sol;
+    }
+    function setMsg(t) {
+      var m = document.getElementById('quick-msg');
+      if (m) m.textContent = t;
+    }
+
+    elCgmY.addEventListener('input', function () { st.cgm.y = parseInt(elCgmY.value, 10); renderQuick(); });
+    elCgmB.addEventListener('change', function () { st.cgm.bundle = elCgmB.checked; renderQuick(); });
+    elPrnM.addEventListener('input', function () { st.printer.m = parseInt(elPrnM.value, 10); renderQuick(); });
+    elPrnD.addEventListener('change', function () { st.printer.inc = elPrnD.checked; renderQuick(); });
+    elLenW.addEventListener('input', function () { st.contacts.w = parseInt(elLenW.value, 10); renderQuick(); });
+    elLenS.addEventListener('change', function () { st.contacts.sol = elLenS.checked; renderQuick(); });
+
+    RC3.qsa('.quick-chip').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var cat = btn.getAttribute('data-quick');
+        var p = parseQuery(btn.getAttribute('data-cond'));
+        if (cat === 'cgm') { st.cgm.y = parseInt(p.y, 10) || 3; st.cgm.bundle = p.bundle === '1'; }
+        else if (cat === 'printer') { st.printer.m = parseInt(p.m, 10) || 300; st.printer.inc = p.inc !== '0'; }
+        else { st.contacts.w = parseInt(p.w, 10) || 2; st.contacts.y = parseInt(p.y, 10) || 3; st.contacts.sol = p.sol !== '0'; st.contacts.b90 = p.b90 === '1'; }
+        syncControls();
+        renderQuick();
+        RC3.qsa('.quick-chip').forEach(function (b) { b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
+        setMsg('빠른 조건 적용 \u2014 ' + btn.textContent.trim() + '. [영수증으로 \u2192]\uB97C 누르면 같은 조건의 영수증으로 이동합니다.');
+      });
+    });
+
+    var quickSave = document.getElementById('quick-save');
+    if (quickSave) {
+      quickSave.addEventListener('click', function () {
+        var sc = cgmSummary(data.cgm, st.cgm.y, st.cgm.bundle);
+        var sp = printerSummary(data.printer, st.printer.m, st.printer.inc);
+        var sl = contactsSummary(data.contacts, st.contacts.w, st.contacts.y, st.contacts.sol, st.contacts.b90);
+        sc.cat = 'cgm'; sp.cat = 'printer'; sl.cat = 'contacts';
+        RC3.saveCondition('cgm', sc);
+        RC3.saveCondition('printer', sp);
+        var ok = RC3.saveCondition('contacts', sl);
+        RC3.renderSaved(data);
+        setMsg(ok ? '세 조건을 내 비교 목록에 저장했습니다 \u2014 다음 방문 때 [저장한 내 조건으로 바로 보기]\uC5D0\uC11C \uBC14\uB85C \uC5F4 \uC218 \uC788\uC2B5\uB2C8\uB2E4.' : '저장(localStorage)이 차단되어 이번 방문 동안만 유지됩니다.');
+      });
+    }
+
+    renderQuick();
+    RC3.applyRevisit(data);
+    RC3.renderSaved(data);
+    RC3.wireSavedLists(data);
+    RC3.refreshStorageNotes();
+  };
 
   /* ==========================================================================
-     부팅 — 데이터 로드 실패·계산 오류 시 친절한 영수증 안내 박스 + 정적 폴백 유지
+     부팅 — 로딩 스켈레톤 · 오류 안내+재시도 · 정적 영수증 폴백 유지
      ========================================================================== */
   function boot() {
     var page = document.body.getAttribute('data-page');
-    if (page === 'home') { initHome(); return; }
-    var inits = { cgm: initCGM, printer: initPrinter, contacts: initContacts };
-    var init = inits[page];
-    if (!init) return;
-    var data;
-    try {
-      data = RC3.readData();
-      if (!data || !data.models || !data.models.length) throw new Error('empty data');
-    } catch (e) {
-      RC3.notice('영수증 데이터를 불러오지 못해 기본 조건(정적 영수증)을 그대로 보여드립니다. 페이지를 새로고침하거나 잠시 후 다시 시도해 주세요.');
-      return;
+    if (!page) return;
+    var loadState = document.getElementById('load-state');
+    var errBox = document.getElementById('load-error');
+    var errText = document.getElementById('load-error-text');
+    var retry = document.getElementById('retry-btn');
+    var tries = 0;
+
+    function hideLoad() { if (loadState) loadState.hidden = true; }
+
+    function run() {
+      if (loadState) loadState.hidden = false;
+      if (errBox) errBox.hidden = true;
+      /* 데이터 파싱·초기화는 다음 틱에: 느린 기기에서 로딩 스켈레톤이 먼저 보인다 */
+      window.setTimeout(function () {
+        try {
+          if (page === 'method') { hideLoad(); return; }
+          var data = RC3.readData();
+          if (!data) throw new Error('no data');
+          if (page === 'home') {
+            if (!data.cgm || !data.printer || !data.contacts) throw new Error('incomplete landing data');
+            RC3.week = data.week;
+            RC3.initHome(data);
+          } else {
+            if (!data.models || !data.models.length) throw new Error('empty models');
+            RC3.week = data.week;
+            if (page === 'cgm') initCGM(data);
+            else if (page === 'printer') initPrinter(data);
+            else if (page === 'contacts') initContacts(data);
+          }
+          hideLoad();
+        } catch (e) {
+          hideLoad();
+          var msg = '영수증 데이터를 불러오지 못해 기본 조건(정적 영수증)을 그대로 보여드립니다.';
+          if (tries > 0) msg += ' 다시 시도 ' + tries + '회 실패 \u2014 잠시 후 페이지를 새로고침해 주세요.';
+          else msg += ' 아래 [다시 시도]\uB97C \uB20C\uB7EC \uB2E4\uC2DC \uBD88\uB7EC\uC640 \uBCF4\uC138\uC694.';
+          if (errBox) errBox.hidden = false;
+          if (errText) errText.textContent = msg;
+        }
+      }, 0);
     }
-    try {
-      init(data);
-    } catch (e) {
-      RC3.notice('조건을 계산하는 중 문제가 생겨 기본 조건(정적 영수증)을 그대로 보여드립니다. 페이지를 새로고침해 주세요.');
-    }
+    if (retry) retry.addEventListener('click', function () { tries++; run(); });
+    run();
   }
 
   if (document.readyState === 'loading') {

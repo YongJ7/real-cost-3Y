@@ -58,10 +58,31 @@
       <dt>기간</dt><dd>3년 = 1,095일 = 36개월 (선택 기간 1·2·3년, 프린터 월 출력량 50~500장, 주 착용일수 1~7일)</dd>
       <dt>통화·가격</dt><dd>대한민국 원(KRW) · 부가세 포함 · 배송비·쿠폰·카드 할인·이벤트 증정 미반영</dd>
       <dt>공식 출처</dt><dd>50건 — 모두 URL·확인일(2026-12-30)·근거 문구 기록</dd>
-      <dt>검증</dt><dd>독립 재계산(<a href="../verify.py">verify.py</a>)으로 계산값 20개·순위표 4개·GenRank 순위·출처 50건 대조 — 오류 0건 · 경고 0건</dd>
+      <dt>검증</dt><dd>독립 재계산(<a href="../verify.py">verify.py</a>)으로 계산값 20개·순위표 4개·GenRank 순위·파생 기준값(<span class="mono">data/genrank_derived.json</span>)·출처 50건 대조 — 오류 0건 · 경고 0건</dd>
       <dt>사용 API</dt><dd>GenRank API v2를 <span class="mono">fetch_genrank.py</span>가 <span class="mono">urllib.request</span>로 직접 호출: <span class="mono">GET /categories?language=ko&amp;limit=1000</span> · <span class="mono">GET /categories/{key}/rankings?language=ko</span> · <span class="mono">GET /categories/{key}/history?language=ko&amp;weeks=11&amp;top=15</span> (한국 3개 카테고리) — API 키는 금고·Repository secret의 <span class="mono">GENRANK_API_KEY</span> 환경변수에서만 읽고 저장소에 포함하지 않음</dd>
       <dt>갱신 구조</dt><dd><span class="mono">python3 build.py --refresh</span> → <span class="mono">fetch_genrank.py</span>가 API v2 응답을 받아 <span class="mono">data/</span>의 JSON<small>(rank·hist·categories)</small>을 원자적으로 교체 → <span class="mono">build.py</span>가 정적 HTML 재생성. 주간 자동 갱신은 <span class="mono">ci/refresh-data.yml</span> Actions 템플릿을 <span class="mono">.github/workflows/refresh-data.yml</span>로 두면 매주 월요일 06:00 KST에 같은 과정을 자동 실행·커밋합니다. 브라우저 런타임에는 API 키가 없어 사이트가 직접 외부 API를 호출하지 않습니다.</dd>
+      <dt>파생 기준값</dt><dd><span class="mono">data/genrank_derived.json</span> — <span class="mono">build.py build_genrank_derived()</span>가 API 응답(rank·score·previous_rank·history)과 3년 TCO에서 계산: 카테고리별 <span class="mono">ai_top</span>(rank==1), <span class="mono">comparison</span>(winner·benchmark·diff_vs_ai_krw·same_budget_years·rank_gap·score_gap), <span class="mono">weekly_moves</span>(week_delta·window_delta).</dd>
     </dl>
+  </section>
+
+  <section class="section" aria-labelledby="derived-title">
+    <div class="section-head"><div><p class="section-label">DERIVED · GenRank API 응답을 비교 기준으로</p><h2 class="section-title" id="derived-title">rank · score · history를 계산에 직접 씁니다</h2><p class="section-deck">화면의 순위·AI 1위·차액은 하드코딩이 아니라 <span class="mono">data/rank_*.json</span>·<span class="mono">data/hist_*.json</span>(GenRank API v2 응답)에서 매 빌드마다 계산합니다. 결과는 <span class="mono">data/genrank_derived.json</span>에 저장하고 verify.py가 다시 대조합니다.</p></div></div>
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead><tr><th scope="col">카테고리</th><th scope="col">rank — AI 추천 1위 선정</th><th scope="col">3년 TCO 1위 (rank + 가격)</th><th scope="col">동일 예산 대비 AI 1위와 차액</th><th scope="col">previous_rank · history — 주간 변동</th></tr></thead>
+        <tbody>
+<tr><td>가정용 건강 측정기기</td><td>AI 1위 덱스콤 G7 (#1 · 99.5)</td><td>케어센스 에어 — AI 3위 · ₩6,205,000</td><td>+₩4,795,000 · 같은 예산이면 5.3년 · AI 순위 격차 2계단 · 점수 차 21.7</td><td>▲ 바로잰 Fit 14→7 (▲7)</td></tr><tr><td>프린터 및 스캐너</td><td>AI 1위 캐논 SELPHY CP1500 (#1 · 66.0)</td><td>캐논 PIXMA G3910 — AI 9위 · ₩189,000</td><td>+₩110,000 · 같은 예산이면 4.7년 · AI 순위 격차 7계단 · 점수 차 22.9</td><td>▲ 삼성 SL-M2030W 19→11 (▲8) · ▼ 캐논 PIXMA G3910 5→9 (▼4)</td></tr><tr><td>콘택트렌즈</td><td>AI 1위 아큐브 오아시스 1-Day with HydraLuxe (원데이) (#1 · 123.6)</td><td>아큐브 비타 (한달용) — AI 10위 · ₩564,000</td><td>+₩2,064,000 · 같은 예산이면 14.0년 · AI 순위 격차 9계단 · 점수 차 83.1</td><td>▼ 아큐브 비타 8→10 (▼2)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul class="principles" style="margin-top:14px">
+      <li><b>rank</b> — <span class="mono">/categories/{key}/rankings</span> 응답에서 <span class="mono">rank == 1</span>인 모델을 <span class="mono">ai_top()</span>으로 선정합니다. 코드에 특정 모델을 AI 1위로 적어 둔 값은 없습니다.</li>
+      <li><b>score</b> — AI 1위 점수와 진짜 1위 점수의 차이(<span class="mono">score_gap</span>)를 함께 계산합니다.</li>
+      <li><b>previous_rank</b> — rank 파일의 previous_rank로 전주 대비 ▲/▼/동일 배지를 만들고, 랜딩 영수증 카드·상세 상단·모델 행마다 표시합니다.</li>
+      <li><b>history</b> — <span class="mono">/categories/{key}/history?weeks=11&amp;top=15</span> 응답의 points로 스파크라인과 최근 10~11주 최다 상승·하락을 계산합니다.</li>
+      <li><b>동일 예산 대비 차액</b> — benchmark(같은 비교 범위의 AI 최상위 모델) 3년 비용 − 진짜 1위 3년 비용 = <span class="mono">diff_vs_ai_krw</span>; AI 1위 예산으로 진짜 1위 모델을 쓸 수 있는 기간 = <span class="mono">same_budget_years</span>.</li>
+      <li>브라우저(<span class="mono">assets/site.js</span>)도 조건을 바꿀 때마다 같은 모델 데이터(rank·score·prevRank·firstRank)로 AI 1위와 차액을 다시 계산합니다.</li>
+    </ul>
   </section>
 
   <section class="section" aria-labelledby="formula-title">
@@ -102,7 +123,7 @@
     <p class="section-deck">각 카테고리 상위 15위 중 소모품·교체 주기가 명확하고 공식 판매가를 확인할 수 있는 모델만 골랐습니다. 15위 밖 모델과 다른 품목은 계산하지 않았습니다.</p>
     <dl class="meta-dl" style="margin-top:14px">
       <dt>가정용 건강 측정기기</dt><dd>연속혈당측정기 4종 — #1 Dexcom G7 · #2 프리스타일 리브레 2 · #3 케어센스 에어 · #7 바로잰 Fit</dd>
-      <dt>프린터 및 스캐너 — 문서</dt><dd>5종 — #1 캐논 SELPHY CP1500 · #2 DCP-T730DW · #3 브라더 DCP-T536DW · #7 엡손 에코탱크 L3256 · #9 캐논 G3910 · #11 Samsung SL-M2030W</dd>
+      <dt>프린터 및 스캐너 — 문서</dt><dd>5종 — #2 DCP-T730DW · #3 브라더 DCP-T536DW · #7 엡손 에코탱크 L3256 · #9 캐논 G3910 · #11 Samsung SL-M2030W</dd>
       <dt>프린터 및 스캐너 — 사진</dt><dd>1종 — #1 캐논 SELPHY CP1500 (포토프린터, 별도 영수증)</dd>
       <dt>콘택트렌즈</dt><dd>5종 — #1 ACUVUE OASYS 1-Day with HydraLuxe · #2 쿠퍼비전 바이오피니티 · #4 알콘 데일리스 토탈원 · #8 바슈롬 울트라 한달용 · #10 아큐브 비타</dd>
     </dl>
@@ -587,14 +608,14 @@
     <div class="section-head"><div><p class="section-label">VERIFY · 검증과 재현</p><h2 class="section-title" id="verify-title">검증·재현 방법</h2></div></div>
     <div class="two-col">
       <div>
-        <p><a href="../verify.py">verify.py</a>가 <span class="mono">data/tco_verified_sources.json</span>을 독립적으로 다시 계산해 <span class="mono">data/tco_calc_results.json</span>과 대조합니다. 검증 항목: ① 출처 50건 모두 URL·확인일(2026-12-30)·근거 보유 ② 모델의 GenRank 순위·이름·slug·점수가 2026-12-27 주차 순위 파일과 일치 ③ 카테고리별 3년 TCO 재계산값과 저장값 일치(계산값 20개·순위표 4개) ④ 확인 못 한 비용(null)에 미확인 사유 부착, 0원 대체 없음 ⑤ 결과 요약표와 재계산 순위 일치.</p>
+        <p><a href="../verify.py">verify.py</a>가 <span class="mono">data/tco_verified_sources.json</span>을 독립적으로 다시 계산해 <span class="mono">data/tco_calc_results.json</span>과 대조합니다. 검증 항목: ① 출처 50건 모두 URL·확인일(2026-12-30)·근거 보유 ② 모델의 GenRank 순위·이름·slug·점수가 2026-12-27 주차 순위 파일과 일치 ③ 카테고리별 3년 TCO 재계산값과 저장값 일치(계산값 20개·순위표 4개) ④ 확인 못 한 비용(null)에 미확인 사유 부착, 0원 대체 없음 ⑤ 결과 요약표와 재계산 순위 일치 ⑥ 파생 기준값(<span class="mono">data/genrank_derived.json</span>의 ai_top·diff_vs_ai_krw·same_budget_years·weekly_moves)이 rank·history·TCO 재계산과 일치.</p>
         <p class="verdict" style="margin-top:14px">검증 결과: <b>오류 0건 · 경고 0건</b> (<span class="mono">data/tco_calc_results.json</span>의 <span class="mono">ok: true</span>).</p>
       </div>
       <div>
         <p>빌드: <span class="mono">python3 build.py</span> → 정적 HTML·사이트맵·robots 생성(데이터는 <span class="mono">data/</span>의 JSON만 읽음). 갱신: <span class="mono">GENRANK_API_KEY=... python3 build.py --refresh</span> → <span class="mono">fetch_genrank.py</span>가 GenRank API v2를 호출해 <span class="mono">data/</span> 스냅샷을 다시 쓴 뒤 빌드.</p>
         <p>로컬 미리보기: <span class="mono">python3 -m http.server 8000</span> 후 <span class="mono">http://localhost:8000/</span>.</p>
         <p>GenRank API v2 응답 스냅샷: <span class="mono">data/rank_products-*.json</span>(2026-12-27 주차 순위), <span class="mono">data/hist_products-*.json</span>(최근 10~11주 히스토리), <span class="mono">data/categories_ko.json</span>(카테고리 목록). API 키는 어디에도 저장되어 있지 않으며 빌드가 키 접두사 패턴을 자동 검사합니다.</p>
-        <p>오류 처리: <span class="mono">fetch_genrank.py</span>는 HTTP 오류·빈 응답·형식 오류가 나면 그 파일의 기존 스냅샷을 그대로 두고 실패를 알립니다(종료코드 1). 사이트는 데이터가 비거나 계산이 실패하면 정적 기본 영수증을 유지한 채 안내 문구를 표시합니다.</p>
+        <p>오류 처리: <span class="mono">fetch_genrank.py</span>는 HTTP 오류·빈 응답·형식 오류가 나면 그 파일의 기존 스냅샷을 그대로 두고 실패를 알립니다(종료코드 1). 브라우저에서는 데이터를 불러오는 동안 스켈레톤 로딩 안내를 보여 주고, 불러오지 못하면 오류 안내와 <b>다시 시도</b> 버튼을 표시하며 정적 기본 영수증은 그대로 유지합니다. 모델 이름 필터에서 결과가 없으면 <b>필터 초기화</b> 버튼을 보여 주고, <span class="mono">localStorage</span>가 차단된 환경에서는 저장 대신 안내 문구를 표시합니다.</p>
       </div>
     </div>
   </section>

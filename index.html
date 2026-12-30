@@ -46,6 +46,56 @@
     <p class="kicker">GENRANK.COM 개발·영상 공모전 2027 출품작 · 데이터 기준일 2026-12-30</p>
     <h1>AI가 1위로 추천해 준 제품,<br>3년 내내 내 지갑에서도 <em>진짜 1위</em>일까?</h1>
     <p class="deck">GenRank.com의 AI 추천 순위에 <strong>공식 판매가·교체 주기·소모품 비용</strong>을 붙여 3년 총비용(TCO)을 다시 계산했습니다. 세 장의 영수증에서 순위가 뒤집혔습니다.</p>
+  <section class="quick-box paper" id="quick" aria-labelledby="quick-title">
+    <div class="quick-head">
+      <p class="section-label">QUICK CALC · 첫 화면 빠른 계산</p>
+      <h2 class="quick-title" id="quick-title">내 조건으로 3년 진짜 유지비 1위 바로 보기</h2>
+      <p class="quick-deck">설명을 읽지 않아도 됩니다. 조건 버튼을 누르거나 슬라이더를 움직이면 1위와 차액이 바로 계산되고, 그 조건 그대로 영수증으로 이동합니다.</p>
+    </div>
+    <div class="quick-chips" role="group" aria-label="빠른 조건 선택">
+      <button class="btn quick-chip" type="button" data-quick="cgm" data-cond="y=3">CGM · 3년</button>
+      <button class="btn quick-chip" type="button" data-quick="cgm" data-cond="y=3&bundle=1">CGM · 꾸러미</button>
+      <button class="btn quick-chip" type="button" data-quick="printer" data-cond="m=300&inc=1">프린터 · 월 300장</button>
+      <button class="btn quick-chip" type="button" data-quick="printer" data-cond="m=100&inc=1">프린터 · 월 100장</button>
+      <button class="btn quick-chip" type="button" data-quick="contacts" data-cond="w=2&y=3&sol=1&b90=0">렌즈 · 주 2일</button>
+      <button class="btn quick-chip" type="button" data-quick="contacts" data-cond="w=7&y=3&sol=1&b90=0">렌즈 · 매일</button>
+    </div>
+    <div class="quick-rows">
+      <div class="quick-row" data-qrow="cgm">
+        <div class="quick-ctl">
+          <label class="quick-name" for="q-cgm-year">CGM 기간</label>
+          <input class="quick-range" id="q-cgm-year" type="range" min="1" max="3" step="1" value="3" aria-label="CGM 기간(년)">
+          <output class="quick-out" id="q-cgm-year-out" for="q-cgm-year">3년</output>
+          <label class="quick-switch"><input type="checkbox" id="q-cgm-bundle"> 꾸러미 할인</label>
+        </div>
+        <p class="quick-res" id="q-cgm-res" aria-live="polite">진짜 1위 <b>케어센스 에어 ₩6,205,000</b> · AI 1위 덱스콤 G7 ₩11,000,000보다 <b>+₩4,795,000</b></p>
+        <a class="btn quick-go" id="q-cgm-go" href="cgm/?y=3">영수증으로 →</a>
+      </div>
+      <div class="quick-row" data-qrow="printer">
+        <div class="quick-ctl">
+          <label class="quick-name" for="q-prn-monthly">프린터 월 출력량</label>
+          <input class="quick-range" id="q-prn-monthly" type="range" min="50" max="500" step="10" value="300" aria-label="프린터 월 출력량(장)">
+          <output class="quick-out" id="q-prn-monthly-out" for="q-prn-monthly">월 300장</output>
+          <label class="quick-switch"><input type="checkbox" id="q-prn-deduct" checked> 동봉 잉크 포함</label>
+        </div>
+        <p class="quick-res" id="q-prn-res" aria-live="polite">진짜 1위 <b>캐논 PIXMA G3910 ₩225,477</b> · AI 1위 브라더 DCP-T730DW ₩340,760보다 <b>+₩115,283</b></p>
+        <a class="btn quick-go" id="q-prn-go" href="printer/?m=300&inc=1">영수증으로 →</a>
+      </div>
+      <div class="quick-row" data-qrow="contacts">
+        <div class="quick-ctl">
+          <label class="quick-name" for="q-len-w">렌즈 주 착용일</label>
+          <input class="quick-range" id="q-len-w" type="range" min="1" max="7" step="1" value="2" aria-label="렌즈 주 착용일수">
+          <output class="quick-out" id="q-len-w-out" for="q-len-w">주 2일</output>
+          <label class="quick-switch"><input type="checkbox" id="q-len-sol" checked> 관리액 포함</label>
+        </div>
+        <p class="quick-res" id="q-len-res" aria-live="polite">진짜 1위 <b>아큐브 비타 (한달용) ₩564,000</b> · AI 1위 아큐브 오아시스 1-Day with HydraLuxe (원데이) ₩756,000보다 <b>+₩192,000</b></p>
+        <a class="btn quick-go" id="q-len-go" href="contacts/?w=2&y=3&sol=1&b90=0">영수증으로 →</a>
+      </div>
+    </div>
+    <p class="quick-msg" id="quick-msg" role="status" aria-live="polite"></p>
+    <p class="quick-save-row"><button class="btn" id="quick-save" type="button">이 조건 저장하기 (내 비교 목록)</button></p>
+    <p class="fine">※ 영수증 페이지에서 조건을 바꾸고 <b>내 비교 목록 저장</b>을 누르면 이 브라우저에 저장되어, 다음 방문 때 아래 <b>저장한 내 조건으로 바로 보기</b>에서 열 수 있습니다.</p>
+  </section>
     <p class="hero-note">※ GenRank.com 순위는 AI 서비스가 추천한 정도를 집계한 순위로, 제품의 품질이나 판매량 순위가 아닙니다.</p>
     <div class="meta-strip">
       <span>수집·확인 2026-12-30</span>
@@ -62,6 +112,30 @@
     </div>
   </section>
 
+    <section class="saved-box paper" id="saved" aria-labelledby="saved-title">
+    <div class="saved-head">
+      <p class="section-label">MY CONDITIONS · 저장한 내 조건</p>
+      <h2 class="saved-title" id="saved-title">저장한 내 조건으로 바로 보기</h2>
+      <p class="revisit-msg" id="revisit-msg" role="status" aria-live="polite">첫 방문입니다. 조건을 저장하거나 체크리스트를 체크해 두면, 다음 방문 때 지난 방문 대비 순위가 바뀌었는지 여기서 바로 알려 드립니다.</p>
+    </div>
+    <ul class="saved-list" id="saved-list"></ul>
+    <p class="saved-empty" id="saved-empty">아직 저장한 조건이 없습니다. 영수증에서 조건을 맞추고 <b>내 비교 목록 저장</b>을 누르면 여기에 표시됩니다. → <a href="cgm/">CGM</a> · <a href="printer/">프린터</a> · <a href="contacts/">콘택트렌즈</a></p>
+    <p class="fine storage-note" hidden>이 브라우저에서는 저장(localStorage)이 차단되어 있어 저장한 비교가 이번 방문 동안만 유지됩니다(시크릿 모드·쿠키 차단).</p>
+  </section>
+
+    <section class="weekly-box paper" id="weekly" aria-labelledby="weekly-title">
+    <div class="weekly-head">
+      <p class="section-label">WEEKLY · 이번 주 GenRank 순위 변동</p>
+      <h2 class="weekly-title" id="weekly-title">2026-12-27 주차 vs 2026-12-20 — 세 카테고리 15개 모델</h2>
+      <p class="weekly-deck">GenRank API v2 rankings 응답의 previous_rank와 history(최근 10~11주)에서 계산했습니다. 한국 인덱스는 매주 일요일 새 주차가 나오고, 주간 자동 갱신이 모든 영수증을 새 순위로 다시 계산합니다.</p>
+    </div>
+    <div class="weekly-grid">
+      <div class="weekly-cat"><h3>가정용 건강 측정기기</h3><p>▲ 바로잰 Fit 14→7 (▲7) · ▼ 하락 없음 · 동일 3종 · 최근 11주 최다 상승 바로잰 Fit 36→7 (▲29) · 최다 하락 케어센스 에어 2→3 (▼1)</p><a href="cgm/">CGM 영수증 →</a></div>
+      <div class="weekly-cat"><h3>프린터 및 스캐너</h3><p>▲ 삼성 SL-M2030W 19→11 (▲8), 브라더 DCP-T536DW 4→3 (▲1) · ▼ 캐논 PIXMA G3910 5→9 (▼4), 엡손 에코탱크 L3256 6→7 (▼1) · 동일 2종 · 최근 11주 최다 상승 삼성 SL-M2030W 30→11 (▲19) · 최다 하락 캐논 PIXMA G3910 6→9 (▼3)</p><a href="printer/">프린터 영수증 →</a></div>
+      <div class="weekly-cat"><h3>콘택트렌즈</h3><p>▲ 상승 없음 · ▼ 아큐브 비타 8→10 (▼2), 바슈롬 울트라 한달용 7→8 (▼1) · 동일 3종 · 최근 10주 최다 상승 아큐브 비타 26→10 (▲16) · 최다 하락 알콘 데일리스 토탈원 2→4 (▼2)</p><a href="contacts/">콘택트렌즈 영수증 →</a></div>
+    </div>
+  </section>
+
   <section class="section" aria-labelledby="receipts-title">
     <div class="section-head">
       <div>
@@ -74,6 +148,7 @@
       <a class="receipt-card paper tilt-l" href="cgm/">
         <div class="rc-top"><span>NO. CGM-01</span><span>2026-12-30</span></div>
         <p class="rc-cat">가정용 건강 측정기기 · 연속혈당측정기(CGM) · 3년(1,095일)</p>
+        <p class="rc-week"><span>이번 주 변동</span> ▲ 바로잰 Fit 14→7 (▲7) · ▼ 하락 없음 · 동일 3종 · 최근 11주 최다 상승 바로잰 Fit 36→7 (▲29) · 최다 하락 케어센스 에어 2→3 (▼1)</p>
         <hr class="cutline">
         <div class="rc-block">
           <p class="rc-label">AI 추천 1위 · GenRank 2026-12-27 주차</p>
@@ -99,6 +174,7 @@
       <a class="receipt-card paper tilt-r" href="printer/">
         <div class="rc-top"><span>NO. PRN-02</span><span>2026-12-30</span></div>
         <p class="rc-cat">프린터 및 스캐너 · 문서 프린터 · 월 100장 × 36개월 = 3,600장</p>
+        <p class="rc-week"><span>이번 주 변동</span> ▲ 삼성 SL-M2030W 19→11 (▲8), 브라더 DCP-T536DW 4→3 (▲1) · ▼ 캐논 PIXMA G3910 5→9 (▼4), 엡손 에코탱크 L3256 6→7 (▼1) · 동일 2종 · 최근 11주 최다 상승 삼성 SL-M2030W 30→11 (▲19) · 최다 하락 캐논 PIXMA G3910 6→9 (▼3)</p>
         <hr class="cutline">
         <div class="rc-block">
           <p class="rc-label">AI 추천 최상위 문서 프린터 · #2</p>
@@ -124,6 +200,7 @@
       <a class="receipt-card paper tilt-l" href="contacts/">
         <div class="rc-top"><span>NO. LEN-03</span><span>2026-12-30</span></div>
         <p class="rc-cat">콘택트렌즈 · 양안 매일 착용 · 3년(1,095일) · 관리액 포함</p>
+        <p class="rc-week"><span>이번 주 변동</span> ▲ 상승 없음 · ▼ 아큐브 비타 8→10 (▼2), 바슈롬 울트라 한달용 7→8 (▼1) · 동일 3종 · 최근 10주 최다 상승 아큐브 비타 26→10 (▲16) · 최다 하락 알콘 데일리스 토탈원 2→4 (▼2)</p>
         <hr class="cutline">
         <div class="rc-block">
           <p class="rc-label">AI 추천 1위 · GenRank 2026-12-27 주차</p>
@@ -244,6 +321,7 @@
     <p class="foot-fine">© 2026 고른 뒤 3년: 진짜 유지비 1위 — GenRank.com 개발·영상 공모전 2027 출품작</p>
   </div>
 </footer>
+<script type="application/json" id="receipt-data">{"week":"2026-12-27","prevWeek":"2026-12-20","collected":"2026-12-30","siteUrl":"https://yongj7.github.io/real-cost-3Y/","cgm":{"cat":"cgm","catLabel":"연속혈당측정기(CGM) 3년 영수증","week":"2026-12-27","prevWeek":"2026-12-20","collected":"2026-12-30","daysPerYear":365,"models":[{"id":"dexcom-g7-2","display":"덱스콤 G7","label":"덱스콤 G7","name":"Dexcom G7","genrankRank":1,"score":99.5381,"wearDays":10,"price":100000,"bulk":[{"packSize":3,"price":300000,"unit":100000},{"packSize":10,"price":1000000,"unit":100000}],"unverified":false,"official":[{"label":"공식몰 판매가 · G7 센서 1개 (10일 사용)","url":"https://cgmmall.com/product/%EB%B3%B8%ED%92%88-%EB%8D%B1%EC%8A%A4%EC%BD%A4-g7-1%EA%B0%9C-10%EC%9D%BC/43/"},{"label":"꾸러미 · G7 3개 (30일) (₩300,000)","url":"https://www.cgmmall.com/"}],"prevRank":1,"firstRank":1,"firstWeek":"2026-10-25","histWeeks":10},{"id":"프리스타일-리브레-2","display":"프리스타일 리브레 2","label":"프리스타일 리브레 2","name":"프리스타일 리브레 2","genrankRank":2,"score":94.37,"wearDays":14,"price":104500,"bulk":[{"packSize":2,"price":200000,"unit":100000},{"packSize":7,"price":646800,"unit":92400}],"unverified":false,"official":[{"label":"공식몰 판매가 · 리브레 2 싱글 패키지 (1개, 14일분)","url":"https://www.freestylelibre.co.kr/goods/goods_view.php?goodsNo=1000000067"},{"label":"꾸러미 · 스타트 패키지(2개) (₩200,000)","url":"https://www.freestylelibre.co.kr/goods/goods_list.php?cateCd=001"}],"prevRank":2,"firstRank":3,"firstWeek":"2026-10-25","histWeeks":10},{"id":"케어센스-에어","display":"케어센스 에어","label":"케어센스 에어","name":"케어센스 에어","genrankRank":3,"score":77.8764,"wearDays":15,"price":85000,"bulk":[{"packSize":6,"price":450000,"unit":75000}],"unverified":false,"official":[{"label":"공식몰 판매가 · 케어센스 에어 1개 (15일용)","url":"https://caresensmall.kr/product/%EC%BC%80%EC%96%B4%EC%84%BC%EC%8A%A4-%EC%97%90%EC%96%B4-1%EA%B0%9C-15%EC%9D%BC%EC%9A%A9/32/%7B"},{"label":"꾸러미 · 케어센스 에어 6개 (90일용) (₩450,000)","url":"https://caresensmall.kr/product/%EC%BC%80%EC%96%B4%EC%84%BC%EC%8A%A4-%EC%97%90%EC%96%B4-6%EA%B0%9C-90%EC%9D%BC%EC%9A%A9/35/%7B"}],"prevRank":3,"firstRank":2,"firstWeek":"2026-10-25","histWeeks":10},{"id":"바로잰-fit","display":"바로잰 Fit (한독)","label":"바로잰 Fit (한독)","name":"바로잰 Fit","genrankRank":7,"score":39.0985,"wearDays":15,"price":85000,"bulk":[{"packSize":2,"price":170000,"unit":85000}],"unverified":true,"official":[{"label":"공식몰 판매가 · 바로잰 Fit 개인용 체내 연속혈당측정시스템 1개 (15일분)","url":"https://handok00.godomall.com/goods/goods_view.php?goodsNo=1000000838"},{"label":"꾸러미 · 바로잰 Fit 2개 (1개월분) (₩170,000)","url":"https://handok00.godomall.com/goods/goods_view.php?goodsNo=1000000839"}],"prevRank":14,"firstRank":36,"firstWeek":"2026-11-15","histWeeks":7}],"insurance":{"adult":10000,"minor":11000}},"printer":{"cat":"printer","catLabel":"프린터 3년 영수증","week":"2026-12-27","prevWeek":"2026-12-20","collected":"2026-12-30","months":36,"models":[{"id":"dcp-t730dw","display":"브라더 DCP-T730DW","label":"브라더 DCP-T730DW","name":"DCP-T730DW","genrankRank":2,"score":50.5796,"kind":"inkjet","body":299000,"official":[{"label":"본체 판매가","url":"https://brother-partner.com/product/detail.html?cate_no=191&display_group=1&product_no=312"},{"label":"잉크 BTD100BK (검정) ₩12,000 · 7,500매","url":"https://brother-partner.com/product/btd100bk-%EB%B8%94%EB%9E%99/305/"},{"label":"잉크 BTD100C (청색) ₩12,000 · 5,000매","url":"https://brother-partner.com/"}],"included":{"black":15000,"color":5000},"inks":[{"color":"black","model":"BTD100BK","price":12000,"yield":7500},{"color":"cyan","model":"BTD100C","price":12000,"yield":5000},{"color":"magenta","model":"BTD100M","price":12000,"yield":5000},{"color":"yellow","model":"BTD100Y","price":12000,"yield":5000}],"prevRank":2,"firstRank":17,"firstWeek":"2026-10-25","histWeeks":10},{"id":"브라더-dcp-t536dw","display":"브라더 DCP-T536DW","label":"브라더 DCP-T536DW","name":"브라더 DCP-T536DW","genrankRank":3,"score":48.7066,"kind":"inkjet","body":249000,"official":[{"label":"본체 판매가","url":"https://brother-partner.com/product/detail.html?cate_no=167&display_group=1&product_no=311"},{"label":"잉크 BTD100BK (검정) ₩12,000 · 7,500매","url":"https://brother-partner.com/product/btd100bk-%EB%B8%94%EB%9E%99/305/"},{"label":"잉크 BTD100C (청색) ₩12,000 · 5,000매","url":"https://brother-partner.com/"}],"included":{"black":7500,"color":5000},"inks":[{"color":"black","model":"BTD100BK","price":12000,"yield":7500},{"color":"cyan","model":"BTD100C","price":12000,"yield":5000},{"color":"magenta","model":"BTD100M","price":12000,"yield":5000},{"color":"yellow","model":"BTD100Y","price":12000,"yield":5000}],"prevRank":4,"firstRank":9,"firstWeek":"2026-10-25","histWeeks":10},{"id":"엡손-에코탱크-l3256","display":"엡손 에코탱크 L3256","label":"엡손 에코탱크 L3256","name":"엡손 에코탱크 L3256","genrankRank":7,"score":28.5906,"kind":"inkjet","body":239000,"official":[{"label":"본체 판매가","url":"https://epsonlounge.co.kr/m/product.html?GfDT=amZ3UQ%3D%3D&branduid=12216721&mcode=002&scode=&search=&xcode=001"},{"label":"잉크 003 T00V100 (검정) ₩12,000 · 4,500매","url":"https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=497200"},{"label":"잉크 003 T00V200 (청색) ₩14,000 · 7,500매","url":"https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=497199"},{"label":"잉크 003 T00V300 (자홍) ₩14,000 · 7,500매","url":"https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=497198"},{"label":"잉크 003 T00V400 (황색) ₩14,000 · 7,500매","url":"https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=497197"}],"included":{"black":4500,"color":7500},"inks":[{"color":"black","model":"003 T00V100","price":12000,"yield":4500},{"color":"cyan","model":"003 T00V200","price":14000,"yield":7500},{"color":"magenta","model":"003 T00V300","price":14000,"yield":7500},{"color":"yellow","model":"003 T00V400","price":14000,"yield":7500}],"prevRank":6,"firstRank":7,"firstWeek":"2026-10-18","histWeeks":11},{"id":"캐논-g3910","display":"캐논 PIXMA G3910","label":"캐논 PIXMA G3910","name":"캐논 G3910","genrankRank":9,"score":27.6555,"kind":"inkjet","body":189000,"official":[{"label":"본체 판매가","url":"https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=447955"},{"label":"잉크 GI-990 BK (검정) ₩15,020 · 6,000매","url":"https://ink-ya.com/goods/goods_view.php?goodsNo=1000000445"},{"label":"잉크 GI-990 C (청색) ₩15,020 · 7,000매","url":"https://ink-ya.com/goods/goods_view.php?goodsNo=1000000441"},{"label":"잉크 GI-990 M (자홍) ₩15,020 · 7,000매","url":"https://ink-ya.com/goods/goods_list.php?cateCd=014001003001"}],"included":{"black":6000,"color":7000},"inks":[{"color":"black","model":"GI-990 BK","price":15020,"yield":6000},{"color":"cyan","model":"GI-990 C","price":15020,"yield":7000},{"color":"magenta","model":"GI-990 M","price":15020,"yield":7000},{"color":"yellow","model":"GI-990 Y","price":15020,"yield":7000}],"prevRank":5,"firstRank":6,"firstWeek":"2026-10-18","histWeeks":11},{"id":"samsung-sl-m2030w","display":"삼성 SL-M2030W (흑백 레이저)","label":"삼성 SL-M2030W (흑백 레이저)","name":"Samsung SL-M2030W","genrankRank":11,"score":21.7721,"kind":"laser","body":158900,"official":[{"label":"본체 판매가","url":"https://prod.danawa.com/info/?pcode=9844482"},{"label":"표준 토너 · 삼성 정품 토너 MLT-K200S (표준, 1,000매) ₩108,000 · 1,000매","url":"https://www.samsungsvc.co.kr/shop/product/0000071023"},{"label":"대용량 토너 · MLT-K200L (대용량, 1,500매) ₩142,000 · 1,500매","url":"https://www.samsungsvc.co.kr/shop/product/0000071062"}],"includedToner":500,"toner":{"model":"MLT-K200S","price":108000,"yield":1000},"tonerAlt":{"model":"MLT-K200L","price":142000,"yield":1500},"prevRank":19,"firstRank":30,"firstWeek":"2026-10-25","histWeeks":10}]},"contacts":{"cat":"contacts","catLabel":"콘택트렌즈 3년 영수증","week":"2026-12-27","prevWeek":"2026-12-20","collected":"2026-12-30","daysPerYear":365,"monthsPerYear":12,"solution":{"price":5000,"perMonth":1},"models":[{"id":"acuvue-oasys-1-day-with-hydraluxe","display":"아큐브 오아시스 1-Day with HydraLuxe (원데이)","short":"아큐브 오아시스 1-Day","label":"아큐브 오아시스 1-Day","name":"ACUVUE OASYS 1-Day with HydraLuxe","genrankRank":1,"score":123.6094,"replacement":"daily","packSize":30,"price":36000,"official":[{"label":"공개 예약 판매가 · 아큐브 오아시스 근시 30P (1DAY 30개입)","url":"https://www.davichmarket.com/products/G2010061434_8316"}],"prevRank":1,"firstRank":1,"firstWeek":"2026-10-25","histWeeks":10},{"id":"쿠퍼비전-바이오피니티","display":"쿠퍼비전 바이오피니티 (한달용)","short":"쿠퍼비전 바이오피니티","label":"쿠퍼비전 바이오피니티","name":"쿠퍼비전 바이오피니티","genrankRank":2,"score":89.0043,"replacement":"monthly","packSize":6,"price":35000,"official":[{"label":"공개 예약 판매가 · 바이오피니티 한달용 근시 6P","url":"https://www.davichmarket.com/products/G2205271519_8961"}],"prevRank":2,"firstRank":6,"firstWeek":"2026-10-25","histWeeks":10},{"id":"알콘-데일리스-토탈원","display":"알콘 데일리스 토탈원 (원데이)","short":"알콘 데일리스 토탈원","label":"알콘 데일리스 토탈원","name":"알콘 데일리스 토탈원","genrankRank":4,"score":79.2244,"replacement":"daily","packSize":30,"price":40000,"official":[{"label":"공개 예약 판매가 · 데일리스 토탈원 30P","url":"https://widlens.com/product/%EB%8D%B0%EC%9D%BC%EB%A6%AC%EC%8A%A4-%ED%86%A0%ED%83%88%EC%9B%90-30p/378/category/54/display/1/"},{"label":"대용량 90P · 데일리스 토탈원 워터렌즈 원데이 90P (₩101,000)","url":"https://ololaglo.co.kr/product/%EC%95%8C%EC%BD%98-%EB%8D%B0%EC%9D%BC%EB%A6%AC%EC%8A%A4-%ED%86%A0%ED%83%88%EC%9B%90-%EC%9B%8C%ED%84%B0%EB%A0%8C%EC%A6%88-%EC%9B%90%EB%8D%B0%EC%9D%B4-90p/46/category/23/display/1/"}],"bulk":{"packSize":90,"price":101000},"prevRank":4,"firstRank":2,"firstWeek":"2026-10-25","histWeeks":10},{"id":"바슈롬-울트라-한달용","display":"바슈롬 울트라 한달용","short":"바슈롬 울트라 한달용","label":"바슈롬 울트라 한달용","name":"바슈롬 울트라 한달용","genrankRank":8,"score":56.5433,"replacement":"monthly","packSize":6,"price":33000,"official":[{"label":"공개 예약 판매가 · 울트라 한달용 6P","url":"https://widlens.com/product/%EC%9A%B8%ED%8A%B8%EB%9D%BC-%ED%95%9C%EB%8B%AC%EC%9A%A9-6p/657/category/26/display/1/"}],"prevRank":7,"firstRank":7,"firstWeek":"2026-10-25","histWeeks":10},{"id":"아큐브-비타","display":"아큐브 비타 (한달용)","short":"아큐브 비타","label":"아큐브 비타","name":"아큐브 비타","genrankRank":10,"score":40.5455,"replacement":"monthly","packSize":6,"price":32000,"official":[{"label":"공개 예약 판매가 · 비타 근시 6P (한달용)","url":"https://www.davichmarket.com/products/G2010081349_8326"}],"prevRank":8,"firstRank":26,"firstWeek":"2026-10-25","histWeeks":10}]}}</script>
 <script src="assets/site.js"></script>
 </body>
 </html>

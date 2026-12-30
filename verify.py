@@ -304,6 +304,80 @@ def main():
         check(stored.get(k) == v, f"tco_calc_results 불일치 {k}: 저장 {stored.get(k)} vs 재계산 {v}")
     check(set(stored.keys()) == set(mine.keys()), f"결과 키 집합 불일치: {set(stored) ^ set(mine)}")
 
+    # ---- 6) 파생 기준값(data/genrank_derived.json) 대조 --------------------
+    drv_path = DATA / "genrank_derived.json"
+    check(drv_path.exists(), "data/genrank_derived.json 없음")
+    if drv_path.exists():
+        drv = json.loads(drv_path.read_text(encoding="utf-8"))
+        check(drv["meta"].get("week_start") == rank_week, f"derived meta.week_start 불일치: {drv['meta'].get('week_start')} vs {rank_week}")
+        prev_weeks = set()
+        rk_cache = {}
+        for key, path in RANK_FILES.items():
+            r = json.loads(path.read_text(encoding="utf-8"))
+            rk_cache[key] = r
+            prev_weeks.add(r.get("previous_week"))
+        check(len(prev_weeks) == 1 and drv["meta"].get("previous_week") in prev_weeks,
+              f"derived meta.previous_week 불일치: {drv['meta'].get('previous_week')} vs {sorted(str(x) for x in prev_weeks)}")
+        for key in RANK_FILES:
+            d = drv["categories"].get(key)
+            check(d is not None, f"derived: {key} 카테고리 누락")
+            if not d:
+                continue
+            by_name = {it["name"]: it for it in rk_cache[key]["rankings"]}
+            top = d["ai_top"]
+            first = by_name.get(top["name"])
+            check(first is not None and first["rank"] == 1, f"derived {key}: ai_top({top['name']})이 rank==1이 아님")
+            if first:
+                check(top["rank"] == first["rank"] and abs(top["score"] - first["score"]) < 1e-6, f"derived {key}: ai_top rank/score 불일치")
+                check(top["prev_rank"] == first.get("previous_rank"), f"derived {key}: ai_top prev_rank 불일치")
+                if isinstance(first.get("previous_rank"), int):
+                    check(top["week_delta"] == first["previous_rank"] - first["rank"], f"derived {key}: ai_top week_delta 불일치")
+            h = json.loads((DATA / f"hist_{key}.json").read_text(encoding="utf-8"))
+            weeks = [w["week_start"] for w in h["weeks"]]
+            ent = {e["name"]: e for e in h["entities"]}
+            mv = d["weekly_moves"]
+            models = {m["genrank"]["name"]: m for m in cats[key]["models"]}
+            check(set(x["name"] for x in mv) == set(models), f"derived {key}: weekly_moves 모델 집합 불일치")
+            for x in mv:
+                m = models.get(x["name"])
+                if not m:
+                    continue
+                g = m["genrank"]
+                check(x["rank"] == g["rank"], f"derived {key}/{x['name']}: rank 불일치")
+                ref = by_name.get(x["name"], {})
+                check(x["prev_rank"] == ref.get("previous_rank"), f"derived {key}/{x['name']}: prev_rank 불일치")
+                if isinstance(ref.get("previous_rank"), int):
+                    check(x["week_delta"] == ref["previous_rank"] - g["rank"], f"derived {key}/{x['name']}: week_delta 불일치")
+                e = ent.get(x["name"])
+                pts = {p["week_start"]: p["rank"] for p in h["points"] if e and p["entity_id"] == e["id"]}
+                seq = [(w, pts.get(w)) for w in weeks if pts.get(w) is not None]
+                if seq:
+                    fw, fr = seq[0]
+                    check(x["first_rank"] == fr and x["first_week"] == fw, f"derived {key}/{x['name']}: first_rank/first_week 불일치")
+                    check(x["window_delta"] == fr - g["rank"], f"derived {key}/{x['name']}: window_delta 불일치")
+                    check(x["hist_weeks"] == len(seq), f"derived {key}/{x['name']}: hist_weeks 불일치")
+            cmp_ = d["comparison"]
+            if key == "products-health-monitors":
+                rows = cgm_rank
+            elif key == "products-electronics-printers":
+                rows = d100
+            else:
+                rows = sorted([r for r in results if r["category"] == key], key=lambda r: r["tco_3y_krw"])
+            win_row = rows[0]
+            check(cmp_["winner"]["name"] == win_row["model"] and cmp_["winner"]["cost_3y_krw"] == win_row["tco_3y_krw"],
+                  f"derived {key}: winner 불일치 ({cmp_['winner']['name']} {cmp_['winner']['cost_3y_krw']} vs {win_row['model']} {win_row['tco_3y_krw']})")
+            bench_rows = [r for r in rows if r["model"] == cmp_["benchmark"]["name"]]
+            check(len(bench_rows) == 1, f"derived {key}: benchmark({cmp_['benchmark']['name']})가 비교 범위에 없음")
+            if bench_rows:
+                b = bench_rows[0]
+                check(cmp_["benchmark"]["cost_3y_krw"] == b["tco_3y_krw"], f"derived {key}: benchmark 비용 불일치")
+                check(cmp_["diff_vs_ai_krw"] == b["tco_3y_krw"] - win_row["tco_3y_krw"], f"derived {key}: diff_vs_ai_krw 불일치")
+                check(cmp_["same_budget_years"] == round(b["tco_3y_krw"] / win_row["tco_3y_krw"] * 3, 1), f"derived {key}: same_budget_years 불일치")
+                check(cmp_["benchmark"]["ai_rank"] == min(r["genrank_rank"] for r in rows), f"derived {key}: benchmark 가 비교 범위 GenRank 최상위가 아님")
+            check(cmp_["rank_gap"] == cmp_["winner"]["ai_rank"] - cmp_["benchmark"]["ai_rank"], f"derived {key}: rank_gap 불일치")
+            check(cmp_["score_gap"] == round(cmp_["benchmark"]["ai_score"] - cmp_["winner"]["ai_score"], 1), f"derived {key}: score_gap 불일치")
+        print("· 파생 기준값(data/genrank_derived.json): ai_top·비교 차액·주간 변동(week_delta·window_delta) 대조")
+
     print(f"· 계산값 {checked_calc}개 재계산 · 순위표 4개 · tco_calc_results {len(stored)}행 대조")
     print(f"오류 {len(errors)}건 / 경고 {len(warnings)}건")
     if warnings:

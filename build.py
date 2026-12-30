@@ -102,6 +102,8 @@ RANKS = {k: load_json(f"rank_{k}.json") for k in CAT_KEYS}
 HIST = {k: load_json(f"hist_{k}.json") for k in CAT_KEYS}
 _WEEKS = sorted({str(RANKS[k].get("week_start")) for k in CAT_KEYS if RANKS[k].get("week_start")})
 WEEK = _WEEKS[-1] if _WEEKS else "2026-12-27"  # data/rank_*.json의 최신 측정 주차를 따른다
+_PREV = [str(RANKS[k].get("previous_week")) for k in CAT_KEYS if RANKS[k].get("previous_week")]
+PREV_WEEK = _PREV[0] if _PREV else "2026-12-20"  # 전주 대비 순위 변동의 기준 주차 (rank 파일 previous_week)
 
 
 def _apply_current_rankings():
@@ -161,6 +163,243 @@ def move_text(cur, prev):
     if prev > cur:
         return f"전주 {prev}위 \u2192 {cur}위 (\u25b2{prev - cur})"
     return f"전주 {prev}위 \u2192 {cur}위 (\u25bc{cur - prev})"
+
+
+# ==========================================================================
+# 0-b. GenRank API 응답 파생 기준값 (rank · score · previous_rank · history)
+#   - AI 추천 1위는 data/rank_*.json(GenRank API v2 /categories/{key}/rankings 응답)의
+#     rank == 1 모델을 코드로 선정한다(특정 모델 이름·순위 하드코딩 없음).
+#   - 전주 대비 변동은 rank 파일의 previous_rank, 최근 10~11주 변화는
+#     data/hist_*.json(/categories/{key}/history 응답)의 points에서 계산한다.
+#   - 결과는 data/genrank_derived.json으로 저장하고 verify.py가 다시 대조한다.
+# ==========================================================================
+def ai_top(models):
+    """GenRank API rankings 응답에서 rank==1인 모델을 AI 추천 1위로 선정한다."""
+    return min(models, key=lambda m: m["genrank"]["rank"])
+
+
+def hist_series(cat_key, name):
+    """data/hist_*.json(/history 응답)에서 모델의 주간 순위 시계열을 뽑는다."""
+    h = HIST[cat_key]
+    weeks = [w["week_start"] for w in h["weeks"]]
+    ent = next((e for e in h["entities"] if e["name"] == name), None)
+    empty = {"weeks": weeks, "ranks": [None] * len(weeks), "first_rank": None, "first_week": None, "last_rank": None, "n": 0}
+    if not ent:
+        return empty
+    pts = {p["week_start"]: p for p in h["points"] if p["entity_id"] == ent["id"]}
+    ranks = [pts.get(w, {}).get("rank") for w in weeks]
+    avail = [(w, r) for w, r in zip(weeks, ranks) if r is not None]
+    if not avail:
+        return empty
+    first_week, first_rank = avail[0]
+    _, last_rank = avail[-1]
+    return {"weeks": weeks, "ranks": ranks, "first_rank": first_rank, "first_week": first_week, "last_rank": last_rank, "n": len(avail)}
+
+
+def delta_ko(d):
+    """순위 변동 정수(+상승/−하락/0 동일)를 배지 문구로."""
+    if d is None:
+        return "신규"
+    if d == 0:
+        return "동일"
+    return f"\u25b2{d}" if d > 0 else f"\u25bc{-d}"
+
+
+def weekly_moves(cat_key):
+    """모델별 전주 대비 변동(rank 파일 previous_rank)과 최근 10~11주 변화(history)를 계산한다."""
+    rk = RANKS[cat_key]
+    by_name = {r.get("name"): r for r in rk.get("rankings", [])}
+    out = []
+    for m in CATS[cat_key]["models"]:
+        g = m["genrank"]
+        r = by_name.get(g["name"], {})
+        prev = r.get("previous_rank")
+        hs = hist_series(cat_key, g["name"])
+        out.append({
+            "name": g["name"], "display": m["display_name_ko"], "id": g["slug"],
+            "rank": g["rank"], "score": g["score"], "prev_rank": prev,
+            "week_delta": (prev - g["rank"]) if isinstance(prev, int) else None,
+            "first_rank": hs["first_rank"], "first_week": hs["first_week"],
+            "window_delta": (hs["first_rank"] - g["rank"]) if hs["first_rank"] is not None else None,
+            "hist_weeks": hs["n"],
+        })
+    return out
+
+
+def weekly_highlight(cat_key):
+    """이번 주 상승·하락·동일 모델과 최근 10~11주 최대 상승·하락을 뽑는다."""
+    mv = weekly_moves(cat_key)
+    up = sorted([x for x in mv if x["week_delta"] is not None and x["week_delta"] > 0], key=lambda x: -x["week_delta"])
+    down = sorted([x for x in mv if x["week_delta"] is not None and x["week_delta"] < 0], key=lambda x: x["week_delta"])
+    same = [x for x in mv if x["week_delta"] == 0]
+    known = [x for x in mv if x["window_delta"] is not None]
+    w_up = sorted(known, key=lambda x: -x["window_delta"])[:1]
+    w_dn = sorted(known, key=lambda x: x["window_delta"])[:1]
+    return {"moves": mv, "up": up, "down": down, "same": same,
+            "window_up": w_up[0] if w_up and w_up[0]["window_delta"] > 0 else None,
+            "window_down": w_dn[0] if w_dn and w_dn[0]["window_delta"] < 0 else None}
+
+
+def short_display(x):
+    return x.split(" (")[0]
+
+
+def weekly_summary_text(cat_key):
+    """'이번 주 순위 변동' 한 줄 요약 (랜딩 카드·상세 상단용)."""
+    hl = weekly_highlight(cat_key)
+    nw = len(HIST[cat_key]["weeks"])
+    parts = []
+    if hl["up"]:
+        parts.append("\u25b2 " + ", ".join(f"{short_display(x['display'])} {x['prev_rank']}\u2192{x['rank']} ({delta_ko(x['week_delta'])})" for x in hl["up"][:2]))
+    else:
+        parts.append("\u25b2 상승 없음")
+    if hl["down"]:
+        parts.append("\u25bc " + ", ".join(f"{short_display(x['display'])} {x['prev_rank']}\u2192{x['rank']} ({delta_ko(x['week_delta'])})" for x in hl["down"][:2]))
+    else:
+        parts.append("\u25bc 하락 없음")
+    parts.append(f"동일 {len(hl['same'])}종")
+    if hl["window_up"]:
+        x = hl["window_up"]
+        parts.append(f"최근 {nw}주 최다 상승 {short_display(x['display'])} {x['first_rank']}\u2192{x['rank']} ({delta_ko(x['window_delta'])})")
+    if hl["window_down"]:
+        x = hl["window_down"]
+        parts.append(f"최다 하락 {short_display(x['display'])} {x['first_rank']}\u2192{x['rank']} ({delta_ko(x['window_delta'])})")
+    return " \u00b7 ".join(parts)
+
+
+def item_move_html(cat_key, g):
+    """모델 행 상단의 '이번 주 ▲n/▼n/동일' 배지와 전주·최근 주차 변화 문구."""
+    ref = rank_entry(cat_key, g["name"])
+    prev = ref.get("previous_rank") if ref else None
+    wd = (prev - g["rank"]) if isinstance(prev, int) else None
+    cls = "mv-up" if (wd or 0) > 0 else ("mv-down" if (wd or 0) < 0 else "mv-same")
+    badge = f'<span class="mv-badge {cls}" data-role="mv">이번 주 {delta_ko(wd)}</span>'
+    hs = hist_series(cat_key, g["name"])
+    mv_txt = move_text(g["rank"], prev)
+    if hs["first_rank"] is not None:
+        mv_txt += f" \u00b7 최근 {hs['n']}주 {hs['first_rank']}위 \u2192 {g['rank']}위 ({delta_ko(hs['first_rank'] - g['rank'])})"
+    return badge, mv_txt
+
+
+def official_links(cat_key, m):
+    """모델별 공식 판매가·소모품 재확인 링크 — 검증된 data 출처 URL에서만 뽑는다."""
+    out = []
+
+    def add(label, sid):
+        s = SOURCES.get(sid) if sid else None
+        if not s or not s.get("url"):
+            return
+        if any(o["url"] == s["url"] for o in out):
+            return
+        out.append({"label": label, "url": s["url"]})
+
+    if cat_key == "products-health-monitors":
+        add(f"공식몰 판매가 · {m['price']['item']}", m["price"]["source"])
+        for b in m.get("bulk_options", []):
+            add(f"꾸러미 · {b['item']} ({krw(b['price_krw'])})", b["source"])
+    elif cat_key == "products-electronics-printers":
+        add("본체 판매가", m["body_price"]["source"])
+        if m.get("scenario") == "photo":
+            add(f"소모품 · {m['consumable']['item']}", m["consumable"]["source"])
+        elif "inks" in m:
+            for ink in m["inks"]:
+                add(f"잉크 {ink['model']} ({COLOR_KO.get(ink['color'], ink['color'])}) {krw(ink['price_krw'])} · {n_fmt(ink['yield_pages'])}매", ink["source"])
+            if m.get("ink_set_option"):
+                add(f"잉크 세트 · {m['ink_set_option']['item']}", m["ink_set_option"]["source"])
+        else:
+            add(f"표준 토너 · {m['consumable']['item']} {krw(m['consumable']['price_krw'])} · {n_fmt(m['consumable']['yield_pages'])}매", m["consumable"]["source"])
+            alt = m["consumable"].get("alternative")
+            if alt:
+                add(f"대용량 토너 · {alt['item']} {krw(alt['price_krw'])} · {n_fmt(alt['yield_pages'])}매", alt["source"])
+    elif cat_key == "products-health-contacts":
+        add(f"공개 예약 판매가 · {m['price']['item']}", m["price"]["source"])
+        if m.get("bulk_option"):
+            b = m["bulk_option"]
+            add(f"대용량 90P · {b['item']} ({krw(b['price_krw'])})", b["source"])
+    return out
+
+
+def build_genrank_derived():
+    """GenRank API 응답(rank·score·previous_rank·history)과 3년 TCO 계산을 합쳐 비교 기준값을 만든다."""
+    cats = {}
+    for key in CAT_KEYS:
+        rk = RANKS[key]
+        models = CATS[key]["models"]
+        top = ai_top(models)
+        top_r = rank_entry(key, top["genrank"]["name"]) or {}
+        if key == "products-health-monitors":
+            rows = cgm_rank([(m, cgm_calc(m, 3, False)) for m in CGM_MODELS])
+            bench = top
+            bench_r = cgm_calc(bench, 3, False)
+            cond = "3년 · 꾸러미 미적용"
+        elif key == "products-electronics-printers":
+            rows = printer_rank([(m, printer_calc(m, 100, True)) for m in PRINTER_DOC])
+            bench = ai_top(PRINTER_DOC)
+            bench_r = printer_calc(bench, 100, True)
+            cond = "월 100장 · 동봉 잉크 차감 · 문서 프린터"
+        else:
+            rows = lens_rank([(m, lens_calc(m, 7, 3, True, False)) for m in CONTACT_MODELS])
+            bench = top
+            bench_r = lens_calc(bench, 7, 3, True)
+            cond = "주 7일 · 3년 · 관리액 포함"
+        win_m, win_r = rows[0]
+        ai_pos = next((i + 1 for i, (m, _) in enumerate(rows) if m is bench), None)
+        diff = bench_r["cost"] - win_r["cost"]
+        same_budget = round(bench_r["cost"] / win_r["cost"] * 3, 1) if win_r["cost"] else None
+        prev_top = top_r.get("previous_rank")
+        cats[key] = {
+            "category_name_ko": CATS[key]["name_ko"],
+            "week_start": rk.get("week_start"),
+            "previous_week": rk.get("previous_week"),
+            "history_weeks": len(HIST[key]["weeks"]),
+            "ai_top": {
+                "name": top["genrank"]["name"], "display": top["display_name_ko"],
+                "rank": top["genrank"]["rank"], "score": top["genrank"]["score"],
+                "prev_rank": prev_top,
+                "week_delta": (prev_top - top["genrank"]["rank"]) if isinstance(prev_top, int) else None,
+            },
+            "comparison": {
+                "condition": cond,
+                "winner": {
+                    "name": win_m["genrank"]["name"], "display": win_m["display_name_ko"],
+                    "cost_3y_krw": win_r["cost"], "ai_rank": win_m["genrank"]["rank"], "ai_score": win_m["genrank"]["score"],
+                },
+                "benchmark": {
+                    "name": bench["genrank"]["name"], "display": bench["display_name_ko"],
+                    "ai_rank": bench["genrank"]["rank"], "ai_score": bench["genrank"]["score"],
+                    "cost_3y_krw": bench_r["cost"], "cost_position": ai_pos,
+                },
+                "diff_vs_ai_krw": diff,
+                "same_budget_years": same_budget,
+                "rank_gap": win_m["genrank"]["rank"] - bench["genrank"]["rank"],
+                "score_gap": round(bench["genrank"]["score"] - win_m["genrank"]["score"], 1),
+            },
+            "weekly_moves": weekly_moves(key),
+        }
+    return {
+        "meta": {
+            "title": "GenRank API v2 응답의 rank·score·previous_rank·history에서 파생한 비교 기준값",
+            "source_files": ["data/rank_products-*.json", "data/hist_products-*.json", "data/tco_verified_sources.json"],
+            "week_start": WEEK,
+            "previous_week": PREV_WEEK,
+            "methodology_version": DS["meta"].get("genrank_methodology_version"),
+            "generated_by": "build.py build_genrank_derived()",
+            "rules": [
+                "ai_top: /rankings 응답에서 rank == 1인 모델을 코드로 선정한다(모델 이름 하드코딩 없음).",
+                "comparison.benchmark: 같은 비교 범위(문서 프린터 등)에서 GenRank rank가 가장 높은 모델.",
+                "diff_vs_ai_krw = benchmark.cost_3y_krw - winner.cost_3y_krw.",
+                "same_budget_years = benchmark.cost_3y_krw / winner.cost_3y_krw * 3년.",
+                "weekly_moves.week_delta = previous_rank - rank, window_delta = history 첫 기록 rank - 현재 rank.",
+            ],
+        },
+        "categories": cats,
+    }
+
+
+def write_genrank_derived():
+    d = build_genrank_derived()
+    (DATA / "genrank_derived.json").write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    return d
 
 
 # ==========================================================================
@@ -534,7 +773,9 @@ def sparkline(cat_key, model_name):
     last_i, last_r = avail[-1]
     first = f"{first_r}위"
     last = f"{last_r}위"
-    label = f"최근 {n}주 GenRank 순위: {first} \u2192 {last}"
+    span_n = len(avail)
+    delta_txt = delta_ko(first_r - last_r)
+    label = f"최근 {span_n}주 GenRank 순위: {first} \u2192 {last} ({delta_txt})"
     parts = [
         f'<svg class="spark-svg" viewBox="0 0 132 34" width="132" height="34" role="img" aria-label="{esc(label)}">',
         f"<title>{esc(label)}</title>",
@@ -547,8 +788,8 @@ def sparkline(cat_key, model_name):
         parts.append(f'<circle cx="{xpos(first_i):.1f}" cy="{ypos(first_r):.1f}" r="2" fill="#1C1B18"/>')
     parts.append(f'<circle cx="{xpos(last_i):.1f}" cy="{ypos(last_r):.1f}" r="3" fill="#B42318"/>')
     parts.append("</svg>")
-    cap = f"최근 {n}주 {first} \u2192 {last}" if n == 10 else f"최근 {n}주 {first} \u2192 {last}"
-    return {"svg": "".join(parts), "cap": cap, "first": first_r, "last": last_r, "n": n}
+    cap = f"최근 {span_n}주 {first} \u2192 {last} ({delta_txt})"
+    return {"svg": "".join(parts), "cap": cap, "first": first_r, "last": last_r, "n": span_n}
 
 
 def src_list_html(sids, root):
@@ -704,27 +945,69 @@ def json_script(data):
 # ==========================================================================
 def build_landing():
     root = ""
-    by_name = {m["genrank"]["name"]: m for m in CGM_MODELS}
-    dex, care = by_name["Dexcom G7"], by_name["케어센스 에어"]
-    r_dex, r_care, r_care_b = cgm_calc(dex, 3, False), cgm_calc(care, 3, False), cgm_calc(care, 3, True)
+    # AI 추천 1위·진짜 1위는 모두 GenRank API 응답(rank)과 TCO 계산 결과에서 동적으로 선정한다(이름 하드코딩 없음).
+    cgm_by_name = {m["genrank"]["name"]: m for m in CGM_MODELS}
+    cgm_rows = cgm_rank([(m, cgm_calc(m, 3, False)) for m in CGM_MODELS])
+    cgm_ai = ai_top(CGM_MODELS)
+    cgm_win, r_care = cgm_rows[0]
+    r_dex = cgm_calc(cgm_ai, 3, False)
+    r_care_b = cgm_calc(cgm_win, 3, True)
     diff_cgm = r_dex["cost"] - r_care["cost"]
     pct_cgm = diff_cgm / r_dex["cost"] * 100.0
+    cgm_ai_pos = next(i for i, (m, _) in enumerate(cgm_rows) if m is cgm_ai) + 1
+    cgm_bulks = sorted(cgm_win.get("bulk_options", []), key=lambda b: (b["unit_price_krw"], -parse_pack_size(b["item"])))
+    cgm_bulk_note = ""
+    if cgm_bulks:
+        bb = cgm_bulks[0]
+        cgm_bulk_note = f" 꾸러미({parse_pack_size(bb['item'])}개 {krw(bb['price_krw'])})를 쓰면 {krw(r_care_b['cost'])}까지 내려갑니다."
 
-    p_by = {m["display_name_ko"]: m for m in PRINTER_DOC}
-    t730, g3910 = p_by["브라더 DCP-T730DW"], p_by["캐논 PIXMA G3910"]
-    t730_100, g3910_100 = printer_calc(t730, 100, True), printer_calc(g3910, 100, True)
-    t730_300, g3910_300 = printer_calc(t730, 300, True), printer_calc(g3910, 300, True)
+    prn_rows = printer_rank([(m, printer_calc(m, 100, True)) for m in PRINTER_DOC])
+    prn_ai = ai_top(PRINTER_DOC)
+    prn_win, g3910_100 = prn_rows[0]
+    t730_100 = printer_calc(prn_ai, 100, True)
+    t730_300 = printer_calc(prn_ai, 300, True)
+    g3910_300 = printer_calc(prn_win, 300, True)
     diff_prn_100 = t730_100["cost"] - g3910_100["cost"]
     diff_prn_300 = t730_300["cost"] - g3910_300["cost"]
+    prn_ai_pos = next(i for i, (m, _) in enumerate(prn_rows) if m is prn_ai) + 1
+    prn_ai_all = ai_top(PRINTER_ALL)
     r_photo = printer_calc(PRINTER_PHOTO, 20, True)
 
-    c_by = {m["genrank"]["name"]: m for m in CONTACT_MODELS}
-    oasys, vita = c_by["ACUVUE OASYS 1-Day with HydraLuxe"], c_by["아큐브 비타"]
-    r_oasys, r_vita = lens_calc(oasys, 7, 3, True), lens_calc(vita, 7, 3, True)
+    len_rows = lens_rank([(m, lens_calc(m, 7, 3, True)) for m in CONTACT_MODELS])
+    len_ai = ai_top(CONTACT_MODELS)
+    len_win, r_vita = len_rows[0]
+    r_oasys = lens_calc(len_ai, 7, 3, True)
     diff_len = r_oasys["cost"] - r_vita["cost"]
     ratio_len = r_oasys["cost"] / r_vita["cost"]
-    all_rows = [(m, lens_calc(m, 7, 3, True)) for m in CONTACT_MODELS]
-    _, _, w_star = lens_breakeven(all_rows, 7, 3, True)
+    len_ai_pos = next(i for i, (m, _) in enumerate(len_rows) if m is len_ai) + 1
+    _, _, w_star = lens_breakeven(len_rows, 7, 3, True)
+
+    # 카테고리별 주간 변동 요약
+    weekly_cats = [
+        ("products-health-monitors", "cgm/", "CGM 영수증"),
+        ("products-electronics-printers", "printer/", "프린터 영수증"),
+        ("products-health-contacts", "contacts/", "콘택트렌즈 영수증"),
+    ]
+    weekly_grid = "\n".join(
+        f'      <div class="weekly-cat"><h3>{esc(CATS[k]["name_ko"])}</h3><p>{esc(weekly_summary_text(k))}</p>'
+        f'<a href="{href}">{label} →</a></div>'
+        for k, href, label in weekly_cats
+    )
+
+    # 첫 화면 빠른 계산기 기본값 (정적 HTML 델포레임)
+    q_p_rows = printer_rank([(m, printer_calc(m, 300, True)) for m in PRINTER_DOC])
+    q_p_win, q_p_win_r = q_p_rows[0]
+    q_p_ai = prn_ai
+    q_p_ai_r = t730_300
+    q_l_rows = lens_rank([(m, lens_calc(m, 2, 3, True, False)) for m in CONTACT_MODELS])
+    q_l_win, q_l_win_r = q_l_rows[0]
+    q_l_ai = len_ai
+    q_l_ai_r = lens_calc(q_l_ai, 2, 3, True, False)
+
+    def qres(win_m, win_cost, ai_m, ai_cost):
+        if ai_cost > win_cost:
+            return f"진짜 1위 <b>{esc(win_m['display_name_ko'])} {krw(win_cost)}</b> · AI 1위 {esc(ai_m['display_name_ko'])} {krw(ai_cost)}보다 <b>+{krw(ai_cost - win_cost)}</b>"
+        return f"진짜 1위 <b>{esc(win_m['display_name_ko'])} {krw(win_cost)}</b> · AI 1위와 동일"
 
     title = "고른 뒤 3년: 진짜 유지비 1위 — AI 추천 1위, 3년 뒤에도 1위일까?"
     desc = (
@@ -746,73 +1029,76 @@ def build_landing():
     n_sources = len(SOURCES)
 
     card_cgm = f"""      <a class="receipt-card paper tilt-l" href="cgm/">
-        <div class="rc-top"><span>NO. CGM-01</span><span>2026-12-30</span></div>
+        <div class="rc-top"><span>NO. CGM-01</span><span>{COLLECTED}</span></div>
         <p class="rc-cat">가정용 건강 측정기기 · 연속혈당측정기(CGM) · 3년(1,095일)</p>
+        <p class="rc-week"><span>이번 주 변동</span> {esc(weekly_summary_text('products-health-monitors'))}</p>
         <hr class="cutline">
         <div class="rc-block">
-          <p class="rc-label">AI 추천 1위 · GenRank {WEEK} 주차</p>
-          <p class="rc-model">덱스콤 G7</p>
-          <p class="rc-calc">센서 {r_dex['sensors']}개 × {krw(dex['price']['price_krw'])}</p>
+          <p class="rc-label">AI 추천 {cgm_ai['genrank']['rank']}위 · GenRank {WEEK} 주차</p>
+          <p class="rc-model">{esc(cgm_ai['display_name_ko'])}</p>
+          <p class="rc-calc">센서 {r_dex['sensors']}개 × {krw(cgm_ai['price']['price_krw'])}</p>
           <p class="rc-sum"><span>3년 합계</span><b>{krw(r_dex['cost'])}</b></p>
         </div>
         <hr class="cutline dotted">
         <div class="rc-block rc-win">
           <span class="stamp">역전</span>
-          <p class="rc-label">진짜 유지비 1위 · AI 추천 3위</p>
-          <p class="rc-model">케어센스 에어</p>
-          <p class="rc-calc">센서 {r_care['sensors']}개 × {krw(care['price']['price_krw'])}</p>
+          <p class="rc-label">진짜 유지비 1위 · AI 추천 {cgm_win['genrank']['rank']}위</p>
+          <p class="rc-model">{esc(cgm_win['display_name_ko'])}</p>
+          <p class="rc-calc">센서 {r_care['sensors']}개 × {krw(cgm_win['price']['price_krw'])}</p>
           <p class="rc-sum"><span>3년 합계</span><b>{krw(r_care['cost'])}</b></p>
         </div>
         <hr class="cutline">
         <p class="rc-diff"><span>3년 차이</span><b>+{krw(diff_cgm)}</b></p>
-        <p class="rc-note">{pct_cgm:.1f}% 적습니다. 꾸러미(6개 {krw(care['bulk_options'][0]['price_krw'])})를 쓰면 {krw(r_care_b['cost'])}까지 내려갑니다.</p>
+        <p class="rc-note">{pct_cgm:.1f}% 적습니다.{cgm_bulk_note}</p>
         <p class="rc-cta">CGM 영수증 펼치기 →</p>
         <div class="barcode" aria-hidden="true"></div>
         <p class="rc-foot">출처: <a href="{GENRANK_CAT}products-health-monitors" target="_blank" rel="noopener noreferrer">GenRank.com (한국 인덱스 · {WEEK} 주차)</a> · 공식 판매가 {COLLECTED} 확인</p>
       </a>"""
 
     card_prn = f"""      <a class="receipt-card paper tilt-r" href="printer/">
-        <div class="rc-top"><span>NO. PRN-02</span><span>2026-12-30</span></div>
+        <div class="rc-top"><span>NO. PRN-02</span><span>{COLLECTED}</span></div>
         <p class="rc-cat">프린터 및 스캐너 · 문서 프린터 · 월 100장 × 36개월 = 3,600장</p>
+        <p class="rc-week"><span>이번 주 변동</span> {esc(weekly_summary_text('products-electronics-printers'))}</p>
         <hr class="cutline">
         <div class="rc-block">
-          <p class="rc-label">AI 추천 최상위 문서 프린터 · #2</p>
-          <p class="rc-model">브라더 DCP-T730DW</p>
-          <p class="rc-calc">본체 {krw(t730['body_price']['price_krw'])} + 잉크 {krw(t730_100['inkCost'])}</p>
+          <p class="rc-label">AI 추천 최상위 문서 프린터 · #{prn_ai['genrank']['rank']}</p>
+          <p class="rc-model">{esc(prn_ai['display_name_ko'])}</p>
+          <p class="rc-calc">본체 {krw(prn_ai['body_price']['price_krw'])} + 잉크 {krw(t730_100['inkCost'])}</p>
           <p class="rc-sum"><span>3년 합계</span><b>{krw(t730_100['cost'])}</b></p>
         </div>
         <hr class="cutline dotted">
         <div class="rc-block rc-win">
           <span class="stamp">역전</span>
-          <p class="rc-label">진짜 유지비 1위 · AI 추천 9위</p>
-          <p class="rc-model">캐논 PIXMA G3910</p>
-          <p class="rc-calc">본체 {krw(g3910['body_price']['price_krw'])} + 잉크 {krw(g3910_100['inkCost'])}</p>
+          <p class="rc-label">진짜 유지비 1위 · AI 추천 {prn_win['genrank']['rank']}위</p>
+          <p class="rc-model">{esc(prn_win['display_name_ko'])}</p>
+          <p class="rc-calc">본체 {krw(prn_win['body_price']['price_krw'])} + 잉크 {krw(g3910_100['inkCost'])}</p>
           <p class="rc-sum"><span>3년 합계</span><b>{krw(g3910_100['cost'])}</b></p>
         </div>
         <hr class="cutline">
         <p class="rc-diff"><span>3년 차이</span><b>+{krw(diff_prn_100)}</b></p>
-        <p class="rc-note">월 300장이면 {krw(t730_300['cost'])} vs {krw(g3910_300['cost'])} (+{krw(diff_prn_300)}). AI 1위 캐논 SELPHY CP1500은 포토프린터라 사진 월 20장 기준 별도 영수증({krw(r_photo['cost'])})으로 분리했습니다.</p>
+        <p class="rc-note">월 300장이면 {krw(t730_300['cost'])} vs {krw(g3910_300['cost'])} (+{krw(diff_prn_300)}). AI 1위 {esc(prn_ai_all['display_name_ko'])}은 포토프린터라 사진 월 20장 기준 별도 영수증({krw(r_photo['cost'])})으로 분리했습니다.</p>
         <p class="rc-cta">프린터 영수증 펼치기 →</p>
         <div class="barcode" aria-hidden="true"></div>
         <p class="rc-foot">출처: <a href="{GENRANK_CAT}products-electronics-printers" target="_blank" rel="noopener noreferrer">GenRank.com (한국 인덱스 · {WEEK} 주차)</a> · 공식 판매가 {COLLECTED} 확인</p>
       </a>"""
 
     card_len = f"""      <a class="receipt-card paper tilt-l" href="contacts/">
-        <div class="rc-top"><span>NO. LEN-03</span><span>2026-12-30</span></div>
+        <div class="rc-top"><span>NO. LEN-03</span><span>{COLLECTED}</span></div>
         <p class="rc-cat">콘택트렌즈 · 양안 매일 착용 · 3년(1,095일) · 관리액 포함</p>
+        <p class="rc-week"><span>이번 주 변동</span> {esc(weekly_summary_text('products-health-contacts'))}</p>
         <hr class="cutline">
         <div class="rc-block">
-          <p class="rc-label">AI 추천 1위 · GenRank {WEEK} 주차</p>
-          <p class="rc-model">아큐브 오아시스 1-Day</p>
-          <p class="rc-calc">{r_oasys['packs']}팩 × {krw(oasys['price']['price_krw'])}</p>
+          <p class="rc-label">AI 추천 {len_ai['genrank']['rank']}위 · GenRank {WEEK} 주차</p>
+          <p class="rc-model">{esc(lens_short(len_ai))}</p>
+          <p class="rc-calc">{r_oasys['packs']}팩 × {krw(len_ai['price']['price_krw'])}</p>
           <p class="rc-sum"><span>3년 합계</span><b>{krw(r_oasys['cost'])}</b></p>
         </div>
         <hr class="cutline dotted">
         <div class="rc-block rc-win">
           <span class="stamp">역전</span>
-          <p class="rc-label">진짜 유지비 1위 · AI 추천 10위</p>
-          <p class="rc-model">아큐브 비타 (한달용)</p>
-          <p class="rc-calc">{r_vita['packs']}팩 × {krw(vita['price']['price_krw'])} + 관리액 {r_vita['bottles']}병 {krw(r_vita['solCost'])}</p>
+          <p class="rc-label">진짜 유지비 1위 · AI 추천 {len_win['genrank']['rank']}위</p>
+          <p class="rc-model">{esc(len_win['display_name_ko'])}</p>
+          <p class="rc-calc">{r_vita['packs']}팩 × {krw(len_win['price']['price_krw'])} + 관리액 {r_vita['bottles']}병 {krw(r_vita['solCost'])}</p>
           <p class="rc-sum"><span>3년 합계</span><b>{krw(r_vita['cost'])}</b></p>
         </div>
         <hr class="cutline">
@@ -823,12 +1109,86 @@ def build_landing():
         <p class="rc-foot">출처: <a href="{GENRANK_CAT}products-health-contacts" target="_blank" rel="noopener noreferrer">GenRank.com (한국 인덱스 · {WEEK} 주차)</a> · 공식 판매가 {COLLECTED} 확인</p>
       </a>"""
 
+    quick_box = f'''  <section class="quick-box paper" id="quick" aria-labelledby="quick-title">
+    <div class="quick-head">
+      <p class="section-label">QUICK CALC · 첫 화면 빠른 계산</p>
+      <h2 class="quick-title" id="quick-title">내 조건으로 3년 진짜 유지비 1위 바로 보기</h2>
+      <p class="quick-deck">설명을 읽지 않아도 됩니다. 조건 버튼을 누르거나 슬라이더를 움직이면 1위와 차액이 바로 계산되고, 그 조건 그대로 영수증으로 이동합니다.</p>
+    </div>
+    <div class="quick-chips" role="group" aria-label="빠른 조건 선택">
+      <button class="btn quick-chip" type="button" data-quick="cgm" data-cond="y=3">CGM · 3년</button>
+      <button class="btn quick-chip" type="button" data-quick="cgm" data-cond="y=3&bundle=1">CGM · 꾸러미</button>
+      <button class="btn quick-chip" type="button" data-quick="printer" data-cond="m=300&inc=1">프린터 · 월 300장</button>
+      <button class="btn quick-chip" type="button" data-quick="printer" data-cond="m=100&inc=1">프린터 · 월 100장</button>
+      <button class="btn quick-chip" type="button" data-quick="contacts" data-cond="w=2&y=3&sol=1&b90=0">렌즈 · 주 2일</button>
+      <button class="btn quick-chip" type="button" data-quick="contacts" data-cond="w=7&y=3&sol=1&b90=0">렌즈 · 매일</button>
+    </div>
+    <div class="quick-rows">
+      <div class="quick-row" data-qrow="cgm">
+        <div class="quick-ctl">
+          <label class="quick-name" for="q-cgm-year">CGM 기간</label>
+          <input class="quick-range" id="q-cgm-year" type="range" min="1" max="3" step="1" value="3" aria-label="CGM 기간(년)">
+          <output class="quick-out" id="q-cgm-year-out" for="q-cgm-year">3년</output>
+          <label class="quick-switch"><input type="checkbox" id="q-cgm-bundle"> 꾸러미 할인</label>
+        </div>
+        <p class="quick-res" id="q-cgm-res" aria-live="polite">{qres(cgm_win, r_care['cost'], cgm_ai, r_dex['cost'])}</p>
+        <a class="btn quick-go" id="q-cgm-go" href="cgm/?y=3">영수증으로 →</a>
+      </div>
+      <div class="quick-row" data-qrow="printer">
+        <div class="quick-ctl">
+          <label class="quick-name" for="q-prn-monthly">프린터 월 출력량</label>
+          <input class="quick-range" id="q-prn-monthly" type="range" min="50" max="500" step="10" value="300" aria-label="프린터 월 출력량(장)">
+          <output class="quick-out" id="q-prn-monthly-out" for="q-prn-monthly">월 300장</output>
+          <label class="quick-switch"><input type="checkbox" id="q-prn-deduct" checked> 동봉 잉크 포함</label>
+        </div>
+        <p class="quick-res" id="q-prn-res" aria-live="polite">{qres(q_p_win, q_p_win_r['cost'], q_p_ai, q_p_ai_r['cost'])}</p>
+        <a class="btn quick-go" id="q-prn-go" href="printer/?m=300&inc=1">영수증으로 →</a>
+      </div>
+      <div class="quick-row" data-qrow="contacts">
+        <div class="quick-ctl">
+          <label class="quick-name" for="q-len-w">렌즈 주 착용일</label>
+          <input class="quick-range" id="q-len-w" type="range" min="1" max="7" step="1" value="2" aria-label="렌즈 주 착용일수">
+          <output class="quick-out" id="q-len-w-out" for="q-len-w">주 2일</output>
+          <label class="quick-switch"><input type="checkbox" id="q-len-sol" checked> 관리액 포함</label>
+        </div>
+        <p class="quick-res" id="q-len-res" aria-live="polite">{qres(q_l_win, q_l_win_r['cost'], q_l_ai, q_l_ai_r['cost'])}</p>
+        <a class="btn quick-go" id="q-len-go" href="contacts/?w=2&y=3&sol=1&b90=0">영수증으로 →</a>
+      </div>
+    </div>
+    <p class="quick-msg" id="quick-msg" role="status" aria-live="polite"></p>
+    <p class="quick-save-row"><button class="btn" id="quick-save" type="button">이 조건 저장하기 (내 비교 목록)</button></p>
+    <p class="fine">※ 영수증 페이지에서 조건을 바꾸고 <b>내 비교 목록 저장</b>을 누르면 이 브라우저에 저장되어, 다음 방문 때 아래 <b>저장한 내 조건으로 바로 보기</b>에서 열 수 있습니다.</p>
+  </section>'''
+
+    saved_box = f'''  <section class="saved-box paper" id="saved" aria-labelledby="saved-title">
+    <div class="saved-head">
+      <p class="section-label">MY CONDITIONS · 저장한 내 조건</p>
+      <h2 class="saved-title" id="saved-title">저장한 내 조건으로 바로 보기</h2>
+      <p class="revisit-msg" id="revisit-msg" role="status" aria-live="polite">첫 방문입니다. 조건을 저장하거나 체크리스트를 체크해 두면, 다음 방문 때 지난 방문 대비 순위가 바뀌었는지 여기서 바로 알려 드립니다.</p>
+    </div>
+    <ul class="saved-list" id="saved-list"></ul>
+    <p class="saved-empty" id="saved-empty">아직 저장한 조건이 없습니다. 영수증에서 조건을 맞추고 <b>내 비교 목록 저장</b>을 누르면 여기에 표시됩니다. → <a href="cgm/">CGM</a> · <a href="printer/">프린터</a> · <a href="contacts/">콘택트렌즈</a></p>
+    <p class="fine storage-note" hidden>이 브라우저에서는 저장(localStorage)이 차단되어 있어 저장한 비교가 이번 방문 동안만 유지됩니다(시크릿 모드·쿠키 차단).</p>
+  </section>'''
+
+    weekly_box = f'''  <section class="weekly-box paper" id="weekly" aria-labelledby="weekly-title">
+    <div class="weekly-head">
+      <p class="section-label">WEEKLY · 이번 주 GenRank 순위 변동</p>
+      <h2 class="weekly-title" id="weekly-title">{WEEK} 주차 vs {PREV_WEEK} — 세 카테고리 {n_models}개 모델</h2>
+      <p class="weekly-deck">GenRank API v2 rankings 응답의 previous_rank와 history(최근 10~11주)에서 계산했습니다. 한국 인덱스는 매주 일요일 새 주차가 나오고, 주간 자동 갱신이 모든 영수증을 새 순위로 다시 계산합니다.</p>
+    </div>
+    <div class="weekly-grid">
+{weekly_grid}
+    </div>
+  </section>'''
+
     body = f"""{site_header(root, "", None)}
 <main id="main" class="wrap">
   <section class="hero">
     <p class="kicker">GENRANK.COM 개발·영상 공모전 2027 출품작 · 데이터 기준일 {COLLECTED}</p>
     <h1>AI가 1위로 추천해 준 제품,<br>3년 내내 내 지갑에서도 <em>진짜 1위</em>일까?</h1>
     <p class="deck">GenRank.com의 AI 추천 순위에 <strong>공식 판매가·교체 주기·소모품 비용</strong>을 붙여 3년 총비용(TCO)을 다시 계산했습니다. 세 장의 영수증에서 순위가 뒤집혔습니다.</p>
+{quick_box}
     <p class="hero-note">※ GenRank.com 순위는 AI 서비스가 추천한 정도를 집계한 순위로, 제품의 품질이나 판매량 순위가 아닙니다.</p>
     <div class="meta-strip">
       <span>수집·확인 {COLLECTED}</span>
@@ -844,6 +1204,10 @@ def build_landing():
       <p class="share-msg" id="share-msg" role="status" aria-live="polite"></p>
     </div>
   </section>
+
+  {saved_box}
+
+  {weekly_box}
 
   <section class="section" aria-labelledby="receipts-title">
     <div class="section-head">
@@ -874,7 +1238,7 @@ def build_landing():
         <span class="cat-main">
           <span class="cat-kicker">가정용 건강 측정기기 · AI 순위 15위 중 4종</span>
           <span class="cat-name">연속혈당측정기(CGM) 3년 영수증</span>
-          <span class="cat-line">AI 1위 덱스콤 G7 {krw(r_dex['cost'])} → 진짜 1위 케어센스 에어 {krw(r_care['cost'])} · 꾸러미·기간·요양비 기준금액</span>
+          <span class="cat-line">AI {cgm_ai['genrank']['rank']}위 {esc(cgm_ai['display_name_ko'])} {krw(r_dex['cost'])} → 진짜 1위 {esc(cgm_win['display_name_ko'])} {krw(r_care['cost'])} · 꾸러미·기간·요양비 기준금액</span>
         </span>
         <span class="cat-diff"><b>+{krw(diff_cgm)}</b><span>3년 차이</span></span>
         <span class="cat-go">영수증 →</span>
@@ -884,7 +1248,7 @@ def build_landing():
         <span class="cat-main">
           <span class="cat-kicker">프린터 및 스캐너 · 문서 5종 + 사진 1종</span>
           <span class="cat-name">프린터 3년 영수증 · 문서(월 100장)와 사진(월 20장)</span>
-          <span class="cat-line">AI 2위 브라더 DCP-T730DW {krw(t730_100['cost'])} → 진짜 1위 캐논 PIXMA G3910 {krw(g3910_100['cost'])} · 출력량·동봉 잉크 토글</span>
+          <span class="cat-line">AI {prn_ai['genrank']['rank']}위 {esc(prn_ai['display_name_ko'])} {krw(t730_100['cost'])} → 진짜 1위 {esc(prn_win['display_name_ko'])} {krw(g3910_100['cost'])} · 출력량·동봉 잉크 토글</span>
         </span>
         <span class="cat-diff"><b>+{krw(diff_prn_100)}</b><span>3년 차이</span></span>
         <span class="cat-go">영수증 →</span>
@@ -894,13 +1258,13 @@ def build_landing():
         <span class="cat-main">
           <span class="cat-kicker">콘택트렌즈 · 5종</span>
           <span class="cat-name">콘택트렌즈 3년 영수증 · 손익분기 주 {w_star:.1f}일</span>
-          <span class="cat-line">AI 1위 아큐브 오아시스 1-Day {krw(r_oasys['cost'])} → 진짜 1위 아큐브 비타 {krw(r_vita['cost'])} · 착용일수·관리액 토글</span>
+          <span class="cat-line">AI {len_ai['genrank']['rank']}위 {esc(lens_short(len_ai))} {krw(r_oasys['cost'])} → 진짜 1위 {esc(lens_short(len_win))} {krw(r_vita['cost'])} · 착용일수·관리액 토글</span>
         </span>
         <span class="cat-diff"><b>+{krw(diff_len)}</b><span>3년 차이</span></span>
         <span class="cat-go">영수증 →</span>
       </a>
     </div>
-    <p class="cat-note">프린터는 AI 1위 캐논 SELPHY CP1500이 포토프린터라 문서 비교에서 제외했고, 사진 월 20장 기준 별도 영수증(3년 {krw(r_photo['cost'])})으로 분리했습니다.</p>
+    <p class="cat-note">프린터는 AI 1위 {esc(prn_ai_all['display_name_ko'])}이 포토프린터라 문서 비교에서 제외했고, 사진 월 20장 기준 별도 영수증(3년 {krw(r_photo['cost'])})으로 분리했습니다.</p>
   </section>
 
   <section class="section" aria-labelledby="how-title">
@@ -921,7 +1285,7 @@ def build_landing():
       <div>
         <aside class="notice notice-red">
           <p class="notice-title"><span class="badge-unverified">별도·미확인</span> 확인하지 못한 비용은 0원으로 적지 않았습니다</p>
-          <p><b>바로잰 Fit(한독)</b> — 센서 가격만 반영한 3년 {krw(cgm_calc(by_name['바로잰 Fit'], 3, False)['cost'])}. 보정용 혈당측정기와 혈당검사지 비용은 공식 출처로 확인되지 않아 계산에 넣지 않았습니다. 실제 지출은 이보다 큽니다.</p>
+          <p><b>바로잰 Fit(한독)</b> — 센서 가격만 반영한 3년 {krw(cgm_calc(cgm_by_name['바로잰 Fit'], 3, False)['cost'])}. 보정용 혈당측정기와 혈당검사지 비용은 공식 출처로 확인되지 않아 계산에 넣지 않았습니다. 실제 지출은 이보다 큽니다.</p>
         </aside>
         <aside class="notice notice-info" style="margin-top:14px">
           <p class="notice-title">CGM 비용은 비급여 판매가 기준</p>
@@ -947,6 +1311,7 @@ def build_landing():
   </section>
 </main>
 {site_footer(root)}
+{json_script(landing_js_data())}
 <script src="assets/site.js"></script>
 </body>
 </html>
@@ -960,31 +1325,158 @@ def build_landing():
 # ==========================================================================
 # 4. CGM (연속혈당측정기) 상세 페이지
 # ==========================================================================
+def checklist_items(cat_key):
+    """구매 전 30초 체크리스트 항목 (키, 문구). 체크 상태는 site.js가 localStorage에 저장한다."""
+    if cat_key == "products-health-monitors":
+        return [
+            ("bundle", "꾸러미 단가 확인 — 예: 케어센스 에어 6개(90일) ₩450,000이면 개당 ₩75,000 (단품 ₩85,000)"),
+            ("cycle", "교체 주기(센서 사용일수)가 내 사용과 맞는지 확인 — 모델별 10일·14일·15일"),
+            ("unverified", "별도·미확인 항목 확인 — 바로잰 Fit 보정용 혈당측정기·혈당검사지 비용은 0원이 아님"),
+            ("benefit", "요양비 지원 대상·기준금액 확인 — 1형 성인 ₩10,000/일·19세 미만 ₩11,000/일(참고, TCO 미차감)"),
+        ]
+    if cat_key == "products-electronics-printers":
+        return [
+            ("bulk", "꾸러미·대용량 토너 단가 확인 — 예: 삼성 MLT-K200L 1,500매 ₩142,000"),
+            ("cycle", "교체 주기(공식 출력매수)가 내 사용과 맞는지 확인 — 모든 페이지 4색 복합 문서 기준(ISO/IEC 24712)"),
+            ("unverified", "별도·미확인 항목 확인 — 자동 노즐 청소 잉크 제외, 캐논 G3910 동봉 잉크 정량 여부 미확인"),
+            ("price", f"결제 직전 공식 판매처 판매가 재확인 — 가격은 {COLLECTED} 확인 기준"),
+        ]
+    return [
+        ("bulk", "90P 대용량 단가 확인 — 알콘 데일리스 토탈원 90P ₩101,000 (30P ₩40,000 대비)"),
+        ("cycle", "착용일수·교체 주기 확인 — 원데이는 착용일수 비례, 한달용은 매월 교체(손익분기 주 1.5일)"),
+        ("unverified", "관리액 1병 = 1개월 가정 확인 — 제조사 공식 문구 미확인"),
+        ("price", "안경원 공개 예약 판매가 재확인 — 온라인 판매 불가·매장 수령 기준"),
+    ]
+
+
+def do_next_html(root, cat_key, win_m, win_cost, ai_m, ai_cost, ai_pos):
+    """결과 영수증(verdict) 바로 아래 실행형 CTA — 공식 판매가 재확인 · 영수증 텍스트 복사 · 현재 조건 링크 · 체크리스트."""
+    w_links = official_links(cat_key, win_m)
+    a_links = official_links(cat_key, ai_m)
+    first = w_links[0] if w_links else {"url": GENRANK_CAT + cat_key, "label": "GenRank 순위"}
+    links = [f'<a href="{esc(o["url"])}" target="_blank" rel="noopener noreferrer">{esc(o["label"])}</a>' for o in w_links[:4]]
+    if a_links:
+        links.append(f'<a href="{esc(a_links[0]["url"])}" target="_blank" rel="noopener noreferrer">AI 1위 {esc(ai_m["display_name_ko"])} 공식 판매가</a>')
+    links_html = " · ".join(links)
+    checks = "".join(
+        f'<label class="check-item"><input type="checkbox" data-check="{k}"> <span>{esc(t)}</span></label>' for k, t in checklist_items(cat_key)
+    )
+    if ai_pos > 1:
+        diff_txt = f"AI 1위 {ai_m['display_name_ko']} {krw(ai_cost)}보다 {krw(ai_cost - win_cost)} 덜 냅니다"
+    else:
+        diff_txt = "AI 추천 1위와 같은 모델입니다"
+    return f'''  <section class="cta-box paper" id="do-next" aria-labelledby="do-next-title">
+    <p class="section-label">DO NEXT · 결과 확인 후 바로 할 일</p>
+    <h2 class="cta-title" id="do-next-title">지금 조건 진짜 1위: <span id="cta-winner">{esc(win_m["display_name_ko"])}</span> <span id="cta-winner-cost">{krw(win_cost)}</span></h2>
+    <p class="cta-sub" id="cta-sub">{esc(diff_txt)} · 구매 전에 아래 4가지를 바로 하세요.</p>
+    <div class="cta-actions">
+      <a class="btn btn-primary cta-official" id="cta-official" href="{esc(first["url"])}" target="_blank" rel="noopener noreferrer">공식 판매가·소모품 재확인 — <span id="cta-official-model">{esc(win_m["display_name_ko"])}</span> →</a>
+      <button class="btn" id="cta-copy" type="button">영수증 텍스트 복사</button>
+      <button class="btn" id="cta-link" type="button">현재 조건 링크 공유</button>
+      <a class="btn" href="#checklist">구매 전 30초 체크리스트 ↓</a>
+    </div>
+    <p class="share-msg" id="cta-msg" role="status" aria-live="polite"></p>
+    <p class="cta-links"><span class="cta-links-label">검증한 공식 출처 바로가기</span> <span id="cta-links">{links_html}</span></p>
+    <fieldset class="checklist" id="checklist">
+      <legend class="checklist-title">구매 전 30초 체크리스트 <small>체크 상태는 이 브라우저에 저장됩니다(localStorage · 서버 전송 없음)</small></legend>
+      {checks}
+    </fieldset>
+    <p class="fine storage-note" hidden>이 브라우저에서는 저장(localStorage)이 차단되어 있어 체크리스트·저장한 비교가 이번 방문 동안만 유지됩니다(시크릿 모드·쿠키 차단).</p>
+  </section>
+'''
+
+
+def weekly_strip_html(cat_key):
+    """상세 페이지 상단의 '이번 주 GenRank 순위 변동' 배지 줄 (rank previous_rank + history)."""
+    hl = weekly_highlight(cat_key)
+    nw = len(HIST[cat_key]["weeks"])
+    badges = []
+    for x in hl["up"][:3]:
+        badges.append(f'<span class="mv-badge mv-up">{esc(short_display(x["display"]))} {x["prev_rank"]}→{x["rank"]} ▲{x["week_delta"]}</span>')
+    for x in hl["down"][:3]:
+        badges.append(f'<span class="mv-badge mv-down">{esc(short_display(x["display"]))} {x["prev_rank"]}→{x["rank"]} ▼{-x["week_delta"]}</span>')
+    if hl["same"]:
+        badges.append(f'<span class="mv-badge mv-same">동일 {len(hl["same"])}종</span>')
+    wtxt = []
+    if hl["window_up"]:
+        x = hl["window_up"]
+        wtxt.append(f'최근 {nw}주 최다 상승 {esc(short_display(x["display"]))} {x["first_rank"]}→{x["rank"]} (▲{x["window_delta"]})')
+    if hl["window_down"]:
+        x = hl["window_down"]
+        wtxt.append(f'최다 하락 {esc(short_display(x["display"]))} {x["first_rank"]}→{x["rank"]} (▼{-x["window_delta"]})')
+    return (
+        f'  <p class="weekly-strip" id="weekly-strip"><span class="weekly-kicker">이번 주 GenRank 변동 · {WEEK} vs {PREV_WEEK}</span> '
+        + "".join(badges)
+        + (f' <span class="weekly-win">{" · ".join(wtxt)}</span>' if wtxt else "")
+        + '</p>'
+    )
+
+
+def ledger_filter_html():
+    return '''        <div class="filter-row">
+          <label class="filter-label" for="model-filter">모델 이름으로 거르기</label>
+          <input class="filter-input" id="model-filter" type="search" placeholder="예: 캐논" autocomplete="off">
+          <button class="btn filter-clear" id="filter-clear" type="button" hidden>필터 초기화</button>
+        </div>'''
+
+
+def empty_state_html():
+    return '''        <div class="empty-state" id="empty-state" role="status" hidden>
+          <p class="empty-title">‘<span id="empty-q"></span>’에 맞는 모델이 없습니다.</p>
+          <p class="empty-lead">다른 이름으로 검색하거나 필터를 초기화해 전체 모델을 다시 보세요.</p>
+          <button class="btn" id="empty-reset" type="button">필터 초기화</button>
+        </div>'''
+
+
+def load_state_html():
+    return '''  <div class="load-state" id="load-state" role="status" aria-live="polite">
+    <div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    <p class="load-text">GenRank 순위·공식 판매가 데이터를 불러와 영수증을 다시 계산하는 중입니다…</p>
+  </div>
+  <aside class="notice notice-red load-error" id="load-error" role="alert" hidden>
+    <p class="notice-title">영수증 데이터를 불러오지 못했습니다</p>
+    <p id="load-error-text">잠시 후 다시 시도해 주세요.</p>
+    <div class="cta-row">
+      <button class="btn" id="retry-btn" type="button">다시 시도</button>
+      <a class="btn" href="./">기본 영수증 새로 보기</a>
+    </div>
+  </aside>'''
+
+
 def next_actions_html(root, cat_key):
     """영수증 아래 '결과 확인 후 바로 할 일'과 '매주 새 순위로 다시 비교' 안내 블록."""
     cat_name = esc(CATS[cat_key]["name_ko"])
     cat_url = GENRANK_CAT + cat_key
     return f'''      <section class="ref-box next-box" id="next-actions" aria-labelledby="next-title">
         <p class="section-label">NEXT · 결과 확인 후 바로 할 일</p>
-        <h2 class="ref-title" id="next-title">이 영수증을 보고 바로 할 세 가지</h2>
+        <h2 class="ref-title" id="next-title">이 영수증을 보고 바로 할 네 가지</h2>
         <ol class="steps">
-          <li><b>이 조건 그대로 저장·공유</b> — 위의 <b>영수증 공유하기</b> 버튼을 누르면 지금 설정(기간·조건·토글)이 그대로 담긴 링크가 복사됩니다. 저장해 두고 다음에 다시 열어 바로 비교하세요.</li>
-          <li><b>사기 전에 공식 판매가 한 번 더 확인</b> — 각 모델의 <b>계산식 · 공식 출처 · 교체 주기 펼치기</b>를 열면 제조사·공식몰·공식 판매처 링크가 있습니다. 가격은 {COLLECTED} 확인 기준이니 결제 직전에 판매처에서 다시 확인하세요.</li>
-          <li><b>매주 새 GenRank 순위로 다시 비교</b> — GenRank 한국 인덱스는 매주 새 주차가 나옵니다. 이 사이트는 주간 자동 갱신(<span class="mono">python3 build.py --refresh</span> · <span class="mono">fetch_genrank.py</span>)이 GenRank API v2를 다시 호출해 모든 영수증을 새 순위로 다시 계산합니다. 이번 주 순위는 <a href="{cat_url}" target="_blank" rel="noopener noreferrer">GenRank {cat_name} 순위 페이지</a>에서도 바로 볼 수 있습니다.</li>
+          <li><b>내 비교 목록 저장</b> — 왼쪽 조건 패널의 <b>내 비교 목록 저장</b>을 누르면 지금 조건(기간·출력량·착용일수·토글)과 결과가 이 브라우저(localStorage)에 저장됩니다. 다시 방문하면 메인·이 영수증의 <b>저장된 비교</b>에서 <b>저장한 내 조건으로 바로 보기</b>로 열고, <b>지난 방문 대비 변경 여부</b>(GenRank {WEEK} 주차 기준)를 바로 확인하세요.</li>
+          <li><b>영수증 텍스트 복사 · 현재 조건 링크 공유</b> — 결과 바로 아래 <b>영수증 텍스트 복사</b>를 누르면 지금 조건의 1위·AI 1위·차액·순위가 적힌 영수증 글이 클립보드에 복사됩니다(가족·친구 공유, 장보기 체크리스트용). <b>현재 조건 링크 공유</b>는 지금 설정이 담긴 URL을 복사합니다.</li>
+          <li><b>사기 전에 공식 판매가 한 번 더 확인</b> — <b>공식 판매가·소모품 재확인</b> 버튼은 진짜 1위 모델의 검증된 공식몰·판매처·꾸러미/대용량 토너 링크로 바로 이동합니다. 각 모델의 <b>계산식 · 공식 출처 펼치기</b>에도 같은 링크가 있습니다. 가격은 {COLLECTED} 확인 기준입니다.</li>
+          <li><b>구매 전 30초 체크리스트 · 매주 새 순위로 다시 비교</b> — 체크박스 상태도 이 브라우저에 저장됩니다. GenRank 한국 인덱스는 매주 일요일 새 주차가 나오고, 주간 자동 갱신(<span class="mono">python3 build.py --refresh</span> · <span class="mono">fetch_genrank.py</span>)이 GenRank API v2를 다시 호출해 모든 영수증을 새 순위로 다시 계산합니다. 이번 주 순위는 <a href="{cat_url}" target="_blank" rel="noopener noreferrer">GenRank {cat_name} 순위 페이지</a>에서도 바로 볼 수 있습니다.</li>
         </ol>
-        <p class="fine">※ 새 주차 갱신에 실패하거나 데이터가 비어 있으면 직전 주차 스냅샷을 그대로 유지하고, 화면에는 “데이터를 불러오지 못해 기본 조건(정적 영수증)을 그대로 보여드립니다”라는 안내가 표시됩니다.</p>
+        <p class="fine">※ 새 주차 갱신에 실패하거나 데이터가 비어 있으면 직전 주차 스냅샷을 그대로 유지합니다. 브라우저에서 데이터를 불러오지 못하면 화면에 오류 안내와 <b>다시 시도</b> 버튼이 뜨고, 기본 조건의 정적 영수증은 그대로 남습니다.</p>
       </section>
 
 
 '''
 
 
+def hist_js_fields(cat_key, g):
+    """site.js가 전주 대비·최근 주차 변동 배지를 GenRank API 응답에서 직접 계산하도록 붙이는 필드."""
+    ref = rank_entry(cat_key, g["name"])
+    prev = ref.get("previous_rank") if ref else None
+    hs = hist_series(cat_key, g["name"])
+    return {"prevRank": prev, "firstRank": hs["first_rank"], "firstWeek": hs["first_week"], "histWeeks": hs["n"]}
+
+
 def cgm_item_html(m, r, pos):
 
     g = m["genrank"]
-    ref = rank_entry("products-health-monitors", g["name"])
-    prev = ref["previous_rank"] if ref else None
     sp = sparkline("products-health-monitors", g["name"])
+    mv_badge, mv_txt = item_move_html("products-health-monitors", g)
+    search = f"{m['display_name_ko']} {g['name']} {m.get('manufacturer', '')}".lower()
     unv = cgm_unverified(m)
     qty, unit = cgm_texts(m, r, False)
     formula = cgm_formula(m, r, False)
@@ -1032,14 +1524,14 @@ def cgm_item_html(m, r, pos):
     kv_html = "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in kv)
     first = " li-first" if pos == 0 else ""
     stamp_hidden = "" if pos == 0 else " hidden"
-    return f'''        <li class="ledger-item{first}" data-model="{esc(g['slug'])}">
+    return f'''        <li class="ledger-item{first}" data-model="{esc(g['slug'])}" data-search="{esc(search)}">
           <div class="li-main">
             <div class="li-rank">
               <span class="rank-num" data-role="rank">{pos + 1}</span>
               <span class="stamp" data-role="stamp"{stamp_hidden}>진짜 유지비 1위</span>
             </div>
             <div class="li-model">
-              <p class="li-kicker">GENRANK AI 추천 <b>#{g['rank']}</b> · 점수 {g['score']:.1f} <span class="move">{esc(move_text(g['rank'], prev))}</span></p>
+              <p class="li-kicker">GENRANK AI 추천 <b>#{g['rank']}</b> · 점수 {g['score']:.1f} {mv_badge} <span class="move">{esc(mv_txt)}</span></p>
               <h3 class="li-name">{esc(m['display_name_ko'])}</h3>
               <p class="li-maker">{esc(m['manufacturer'])}</p>
               <div class="li-tags">{''.join(tags)}</div>
@@ -1070,9 +1562,11 @@ def cgm_js_data():
     models = []
     for m in CGM_MODELS:
         g = m["genrank"]
-        models.append({
+        d = {
             "id": g["slug"],
             "display": m["display_name_ko"],
+            "label": m["display_name_ko"],
+            "name": g["name"],
             "genrankRank": g["rank"],
             "score": g["score"],
             "wearDays": m["wear_days"],
@@ -1082,8 +1576,16 @@ def cgm_js_data():
                 for b in m.get("bulk_options", [])
             ],
             "unverified": cgm_unverified(m),
-        })
+            "official": official_links("products-health-monitors", m),
+        }
+        d.update(hist_js_fields("products-health-monitors", g))
+        models.append(d)
     return {
+        "cat": "cgm",
+        "catLabel": "연속혈당측정기(CGM) 3년 영수증",
+        "week": WEEK,
+        "prevWeek": PREV_WEEK,
+        "collected": COLLECTED,
         "daysPerYear": 365,
         "models": models,
         "insurance": {
@@ -1093,22 +1595,48 @@ def cgm_js_data():
     }
 
 
+def save_panel_html():
+    """조건 패널의 '내 비교 목록 저장' 버튼과 '저장된 비교' 미니 목록."""
+    return '''        <div class="save-row">
+          <button type="button" id="save-btn" class="btn">내 비교 목록 저장</button>
+          <p class="share-msg" id="save-msg" role="status" aria-live="polite"></p>
+        </div>
+        <section class="saved-mini" id="saved-mini" aria-labelledby="saved-mini-title">
+          <h3 class="saved-mini-title" id="saved-mini-title">저장된 비교 <small id="saved-count">0</small></h3>
+          <p class="revisit-msg" id="revisit-msg-mini"></p>
+          <ul class="saved-list" id="saved-list-mini"></ul>
+          <p class="saved-empty" id="saved-empty-mini">아직 저장한 조건이 없습니다. 위 <b>내 비교 목록 저장</b>을 누르면 이 브라우저(localStorage)에 저장되고, 다시 방문하면 여기서 바로 열 수 있습니다.</p>
+          <p class="fine storage-note" hidden>이 브라우저에서는 저장(localStorage)이 차단되어 있어 저장한 비교·체크리스트가 이번 방문 동안만 유지됩니다(시크릿 모드·쿠키 차단).</p>
+        </section>'''
+
+
 def build_cgm():
     root = "../"
     cat_key = "products-health-monitors"
     rows = cgm_rank([(m, cgm_calc(m, 3, False)) for m in CGM_MODELS])
     items = "\n".join(cgm_item_html(m, r, i) for i, (m, r) in enumerate(rows))
     by_name = {m["genrank"]["name"]: m for m in CGM_MODELS}
-    r_dex = cgm_calc(by_name["Dexcom G7"], 3, False)
-    r_care = cgm_calc(by_name["케어센스 에어"], 3, False)
+    # AI 1위·진짜 1위는 모두 GenRank API 응답의 rank에서 동적으로 선정한다(하드코딩 없음)
+    ai_m = ai_top(CGM_MODELS)
+    win_m, r_win = rows[0]
+    ai_pos = next(i for i, (m, _) in enumerate(rows) if m is ai_m) + 1
+    r_ai = cgm_calc(ai_m, 3, False)
     r_baro = cgm_calc(by_name["바로잰 Fit"], 3, False)
-    diff = r_dex["cost"] - r_care["cost"]
+    diff = r_ai["cost"] - r_win["cost"]
 
-    title = "연속혈당측정기(CGM) 3년 영수증 — AI 1위 덱스콤 G7 vs 진짜 1위 케어센스 에어 | 고른 뒤 3년"
+    title = f"연속혈당측정기(CGM) 3년 영수증 — AI 1위 {ai_m['display_name_ko']} vs 진짜 1위 {win_m['display_name_ko']} | 고른 뒤 3년"
     desc = (
-        "AI 추천 1위 덱스콤 G7은 3년 총비용 4위(₩11,000,000), 1위는 AI 3위 케어센스 에어(₩6,205,000). "
+        f"AI 추천 1위 {ai_m['display_name_ko']}은 3년 총비용 {ai_pos}위({krw(r_ai['cost'])}), "
+        f"1위는 AI {win_m['genrank']['rank']}위 {win_m['display_name_ko']}({krw(r_win['cost'])}). "
         "센서 교체 주기·공식 판매가로 계산한 CGM 3년 영수증. 꾸러미 할인·기간·요양비 기준금액 참고, 바로잰 Fit 보정비 별도·미확인."
     )
+    if ai_pos > 1:
+        deck = (f"AI 추천 1위는 {esc(ai_m['display_name_ko'])}. 하지만 3년 총비용은 <strong>{esc(win_m['display_name_ko'])}</strong>가 "
+                f"<strong>{krw(diff)}</strong> 더 쌉니다. 센서 교체 주기와 공식 판매가만으로 계산했습니다.")
+    else:
+        deck = (f"AI 추천 1위 <strong>{esc(ai_m['display_name_ko'])}</strong>가 3년 총비용에서도 1위입니다. "
+                "센서 교체 주기와 공식 판매가만으로 계산했습니다.")
+    og_alt = f"연속혈당측정기(CGM) 3년 영수증 — AI 1위 {ai_m['display_name_ko']} vs 진짜 1위 {win_m['display_name_ko']}"
     ld = {
         "@context": "https://schema.org", "@type": "WebPage", "name": title, "description": desc,
         "url": SITE_URL + "cgm/", "inLanguage": "ko-KR", "dateModified": COLLECTED,
@@ -1125,9 +1653,12 @@ def build_cgm():
   <header class="page-hero">
     <p class="kicker">가정용 건강 측정기기 · 연속혈당측정기(CGM) · GenRank {WEEK} 주차 · 공식 판매가 {COLLECTED} 확인</p>
     <h1 class="page-title">연속혈당측정기(CGM)<br>3년 영수증</h1>
-    <p class="page-deck">AI 추천 1위는 덱스콤 G7. 하지만 3년 총비용은 <strong>케어센스 에어</strong>가 <strong>{krw(diff)}</strong> 더 쌉니다. 센서 교체 주기와 공식 판매가만으로 계산했습니다.</p>
+    <p class="page-deck">{deck}</p>
     <p class="verdict" id="verdict" aria-live="polite">{cgm_verdict(3, False)}</p>
   </header>
+{weekly_strip_html(cat_key)}
+{do_next_html(root, cat_key, win_m, r_win['cost'], ai_m, r_ai['cost'], ai_pos)}
+{load_state_html()}
   <noscript><div class="notice notice-info"><p>자바스크립트가 꺼져 있어 기본 조건(3년 · 꾸러미 미적용) 영수증을 보여드립니다.</p></div></noscript>
   <aside class="notice notice-info js-notice" id="js-notice" role="status" hidden><p id="js-notice-text"></p></aside>
   <div class="layout">
@@ -1152,17 +1683,20 @@ def build_cgm():
           <button type="button" id="share-btn" class="btn btn-primary">영수증 공유하기</button>
           <p class="share-msg" id="share-msg" role="status" aria-live="polite"></p>
         </div>
+{save_panel_html()}
       </section>
     </aside>
     <div class="layout-main">
       <section aria-labelledby="ledger-title">
         <div class="ledger-head">
           <h2 class="ledger-title" id="ledger-title">3년 총비용 순위</h2>
-          <p class="ledger-sub">같은 조건에서 3년 동안 드는 돈이 적은 순. 모델마다 <b>GenRank AI 추천 순위</b>와 최근 순위 흐름을 함께 표시했습니다.</p>
+          <p class="ledger-sub">같은 조건에서 3년 동안 드는 돈이 적은 순. 모델마다 <b>GenRank AI 추천 순위</b>와 전주·최근 주차 변동을 함께 표시했습니다.</p>
+{ledger_filter_html()}
         </div>
         <ol class="ledger" id="ledger">
 {items}
         </ol>
+{empty_state_html()}
         <p class="fine">* 바로잰 Fit의 3년 총비용은 센서 가격만 반영한 값입니다. 보정용 혈당측정기·혈당검사지 비용은 공식 출처로 확인되지 않아 <b>별도·미확인</b>으로 표시했습니다(0원이 아님).</p>
       </section>
 
@@ -1201,7 +1735,7 @@ def build_cgm():
 </body>
 </html>
 '''
-    page = page_head("cgm", title, desc, "cgm/", "og-cgm.png", "연속혈당측정기(CGM) 3년 영수증 — AI 1위 덱스콤 G7 vs 진짜 1위 케어센스 에어", root, ld) + "\n" + body
+    page = page_head("cgm", title, desc, "cgm/", "og-cgm.png", og_alt, root, ld, '<noscript><style>.load-state{display:none}</style></noscript>') + "\n" + body
     (BASE / "cgm" / "index.html").write_text(page, encoding="utf-8")
     return len(page)
 
@@ -1223,9 +1757,9 @@ def printer_yield_note(m):
 def printer_item_html(m, r, pos):
     g = m["genrank"]
     kind = printer_kind(m)
-    ref = rank_entry("products-electronics-printers", g["name"])
-    prev = ref["previous_rank"] if ref else None
     sp = sparkline("products-electronics-printers", g["name"])
+    mv_badge, mv_txt = item_move_html("products-electronics-printers", g)
+    search = f"{m['display_name_ko']} {g['name']} {m.get('printer_type', '')}".lower()
     qty, unit = printer_texts(m, r)
     formula = printer_formula(m, r, True, 100)
     bp = m["body_price"]
@@ -1270,14 +1804,14 @@ def printer_item_html(m, r, pos):
     kv_html = "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in kv)
     first = " li-first" if pos == 0 else ""
     stamp_hidden = "" if pos == 0 else " hidden"
-    return f'''        <li class="ledger-item{first}" data-model="{esc(g['slug'])}">
+    return f'''        <li class="ledger-item{first}" data-model="{esc(g['slug'])}" data-search="{esc(search)}">
           <div class="li-main">
             <div class="li-rank">
               <span class="rank-num" data-role="rank">{pos + 1}</span>
               <span class="stamp" data-role="stamp"{stamp_hidden}>진짜 유지비 1위</span>
             </div>
             <div class="li-model">
-              <p class="li-kicker">GENRANK AI 추천 <b>#{g['rank']}</b> · 점수 {g['score']:.1f} <span class="move">{esc(move_text(g['rank'], prev))}</span></p>
+              <p class="li-kicker">GENRANK AI 추천 <b>#{g['rank']}</b> · 점수 {g['score']:.1f} {mv_badge} <span class="move">{esc(mv_txt)}</span></p>
               <h3 class="li-name">{esc(m['display_name_ko'])}</h3>
               <div class="li-tags">{''.join(tags)}</div>
               <figure class="spark">
@@ -1309,8 +1843,9 @@ def printer_js_data():
         g = m["genrank"]
         kind = printer_kind(m)
         d = {
-            "id": g["slug"], "display": m["display_name_ko"], "genrankRank": g["rank"],
-            "score": g["score"], "kind": kind, "body": m["body_price"]["price_krw"],
+            "id": g["slug"], "display": m["display_name_ko"], "label": m["display_name_ko"], "name": g["name"],
+            "genrankRank": g["rank"], "score": g["score"], "kind": kind, "body": m["body_price"]["price_krw"],
+            "official": official_links("products-electronics-printers", m),
         }
         if kind == "inkjet":
             inc = m["included_ink_pages"]
@@ -1325,8 +1860,10 @@ def printer_js_data():
             d["includedToner"] = m["included_toner"]["pages"]
             d["toner"] = {"model": "MLT-K200S", "price": cons["price_krw"], "yield": cons["yield_pages"]}
             d["tonerAlt"] = {"model": "MLT-K200L", "price": alt["price_krw"], "yield": alt["yield_pages"]}
+        d.update(hist_js_fields("products-electronics-printers", g))
         models.append(d)
-    return {"months": 36, "models": models}
+    return {"cat": "printer", "catLabel": "프린터 3년 영수증", "week": WEEK, "prevWeek": PREV_WEEK, "collected": COLLECTED,
+            "months": 36, "models": models}
 
 
 def build_printer():
@@ -1334,18 +1871,40 @@ def build_printer():
     cat_key = "products-electronics-printers"
     rows = printer_rank([(m, printer_calc(m, 100, True)) for m in PRINTER_DOC])
     items = "\n".join(printer_item_html(m, r, i) for i, (m, r) in enumerate(rows))
-    by_name = {m["display_name_ko"]: m for m in PRINTER_DOC}
-    r_t730 = printer_calc(by_name["브라더 DCP-T730DW"], 100, True)
-    r_g3910 = printer_calc(by_name["캐논 PIXMA G3910"], 100, True)
-    diff = r_t730["cost"] - r_g3910["cost"]
+    # AI 추천 1위(전체)·최상위 문서 프린터·진짜 1위는 모두 GenRank API 응답 rank에서 동적으로 선정한다.
+    ai_all = ai_top(PRINTER_ALL)
+    ai_doc = ai_top(PRINTER_DOC)
+    win_m, r_win = rows[0]
+    ai_pos = next(i for i, (m, _) in enumerate(rows) if m is ai_doc) + 1
+    r_ai = printer_calc(ai_doc, 100, True)
+    diff = r_ai["cost"] - r_win["cost"]
     r_ph = printer_calc(PRINTER_PHOTO, 20, True)
     ph = PRINTER_PHOTO
+    ai_all_photo = ai_all.get("scenario") == "photo"
 
-    title = "프린터 3년 영수증 — AI 2위 브라더 DCP-T730DW vs 진짜 1위 캐논 PIXMA G3910 | 고른 뒤 3년"
-    desc = (
-        "AI 추천 1위는 포토프린터. 문서 프린터로 비교하면 AI 9위 캐논 PIXMA G3910(3년 ₩189,000)이 AI 2위 브라더 DCP-T730DW(₩299,000)보다 쌉니다. "
-        "월 출력량·동봉 잉크 토글이 반영된 프린터 3년 영수증과 SELPHY CP1500 사진 별도 영수증."
-    )
+    title = f"프린터 3년 영수증 — AI {ai_doc['genrank']['rank']}위 {ai_doc['display_name_ko']} vs 진짜 1위 {win_m['display_name_ko']} | 고른 뒤 3년"
+    if ai_all_photo:
+        desc = (
+            f"AI 추천 1위는 포토프린터 {ai_all['display_name_ko']}. 문서 프린터로 비교하면 AI {win_m['genrank']['rank']}위 {win_m['display_name_ko']}"
+            f"(3년 {krw(r_win['cost'])})이 AI {ai_doc['genrank']['rank']}위 {ai_doc['display_name_ko']}({krw(r_ai['cost'])})보다 쌉니다. "
+            f"월 출력량·동봉 잉크 토글이 반영된 프린터 3년 영수증과 {ai_all['display_name_ko']} 사진 별도 영수증."
+        )
+    else:
+        desc = (
+            f"AI 추천 1위 {ai_all['display_name_ko']}. 문서 프린터로 비교하면 AI {win_m['genrank']['rank']}위 {win_m['display_name_ko']}"
+            f"(3년 {krw(r_win['cost'])})이 AI {ai_doc['genrank']['rank']}위 {ai_doc['display_name_ko']}({krw(r_ai['cost'])})보다 쌉니다. "
+            "월 출력량·동봉 잉크 토글이 반영된 프린터 3년 영수증."
+        )
+    if ai_pos > 1:
+        deck = (
+            (f"GenRank AI 추천 1위는 사진 한 장을 뽑는 포토프린터 {esc(ai_all['display_name_ko'])}. " if ai_all_photo else
+             f"GenRank AI 추천 1위는 {esc(ai_all['display_name_ko'])}. ")
+            + f"문서를 뽑는 프린터로 비교하면 <strong>AI {win_m['genrank']['rank']}위 {esc(win_m['display_name_ko'])}</strong>이 3년 총비용 1위입니다. "
+            f"AI {ai_doc['genrank']['rank']}위 {esc(ai_doc['display_name_ko'])}보다 월 100장 기준 <strong>{krw(diff)}</strong> 쌉니다."
+        )
+    else:
+        deck = f"문서를 뽑는 프린터로 비교하면 AI 추천 최상위 {esc(win_m['display_name_ko'])}이 3년 총비용 1위입니다."
+    og_alt = f"프린터 3년 영수증 — AI {ai_doc['genrank']['rank']}위 {ai_doc['display_name_ko']} vs 진짜 1위 {win_m['display_name_ko']}"
     ld = {
         "@context": "https://schema.org", "@type": "WebPage", "name": title, "description": desc,
         "url": SITE_URL + "printer/", "inLanguage": "ko-KR", "dateModified": COLLECTED,
@@ -1372,11 +1931,14 @@ def build_printer():
 <main id="main" class="wrap">
   <nav class="breadcrumb" aria-label="현재 위치"><a href="{root}">고른 뒤 3년</a><span aria-hidden="true">/</span><span>프린터</span></nav>
   <header class="page-hero">
-    <p class="kicker">프린터 및 스캐너 · 문서 프린터 5종 + 포토프린터 1종 · GenRank {WEEK} 주차 · 공식 판매가 {COLLECTED} 확인</p>
+    <p class="kicker">프린터 및 스캐너 · 문서 프린터 {len(PRINTER_DOC)}종 + 포토프린터 1종 · GenRank {WEEK} 주차 · 공식 판매가 {COLLECTED} 확인</p>
     <h1 class="page-title">프린터<br>3년 영수증</h1>
-    <p class="page-deck">GenRank AI 추천 1위는 사진 한 장을 뽑는 포토프린터 캐논 SELPHY CP1500. 문서를 뽑는 프린터로 비교하면 <strong>AI 9위 캐논 PIXMA G3910</strong>이 3년 총비용 1위입니다. AI 2위 브라더 DCP-T730DW보다 월 100장 기준 <strong>{krw(diff)}</strong> 쌉니다.</p>
+    <p class="page-deck">{deck}</p>
     <p class="verdict" id="verdict" aria-live="polite">{printer_verdict(100, True)}</p>
   </header>
+{weekly_strip_html(cat_key)}
+{do_next_html(root, cat_key, win_m, r_win['cost'], ai_doc, r_ai['cost'], ai_pos)}
+{load_state_html()}
   <noscript><div class="notice notice-info"><p>자바스크립트가 꺼져 있어 기본 조건(월 100장 · 동봉 잉크 차감) 영수증을 보여드립니다.</p></div></noscript>
   <aside class="notice notice-info js-notice" id="js-notice" role="status" hidden><p id="js-notice-text"></p></aside>
   <div class="layout">
@@ -1405,6 +1967,7 @@ def build_printer():
           <button type="button" id="share-btn" class="btn btn-primary">영수증 공유하기</button>
           <p class="share-msg" id="share-msg" role="status" aria-live="polite"></p>
         </div>
+{save_panel_html()}
       </section>
     </aside>
     <div class="layout-main">
@@ -1412,10 +1975,12 @@ def build_printer():
         <div class="ledger-head">
           <h2 class="ledger-title" id="ledger-title">문서 프린터 3년 총비용 순위</h2>
           <p class="ledger-sub">3년(36개월) 동안 드는 본체 + 잉크(토너) 비용이 적은 순. 모든 페이지가 4색을 쓰는 복합 문서 1장 기준이며, 흑백 전용 문서는 더 저렴합니다. 공식 출력매수는 ISO/IEC 24712 기준(브라더는 자체 방식)입니다.</p>
+{ledger_filter_html()}
         </div>
         <ol class="ledger" id="ledger">
 {items}
         </ol>
+{empty_state_html()}
         <p class="fine">* 삼성 SL-M2030W는 흑백 전용이라 컬러 문서·사진 인쇄가 불가합니다. SELPHY CP1500은 포토프린터라 아래 별도 영수증에서 계산합니다. 자동 노즐·헤드 청소로 소모되는 잉크는 출력매수 밖 비용이라 미확인으로 제외했습니다.</p>
       </section>
 
@@ -1424,12 +1989,12 @@ def build_printer():
           <div>
             <p class="section-label">SEPARATE RECEIPT · 별도 영수증</p>
             <h2 class="section-title" id="photo-title">사진 프린터 — 월 20장 사진 × 3년</h2>
-            <p class="section-deck">문서 프린터와 직접 비교하지 않습니다. GenRank 프린터·스캐너 1위 캐논 SELPHY CP1500(포토프린터)을 월 20장 사진 시나리오로 따로 계산했습니다.</p>
+            <p class="section-deck">문서 프린터와 직접 비교하지 않습니다. GenRank 프린터·스캐너 AI 추천 {ai_all['genrank']['rank']}위 {esc(ai_all['display_name_ko'])}(포토프린터)을 월 20장 사진 시나리오로 따로 계산했습니다.</p>
           </div>
         </div>
         <article class="receipt-wide paper">
-          <div class="rc-top"><span>NO. PHOTO-01</span><span>2026-12-30</span></div>
-          <p class="rc-cat">AI 추천 1위 · 캐논 SELPHY CP1500 · 포토프린터(염료승화) · 본체 + RP-108 세트</p>
+          <div class="rc-top"><span>NO. PHOTO-01</span><span>{COLLECTED}</span></div>
+          <p class="rc-cat">AI 추천 {ph['genrank']['rank']}위 · {esc(ph['display_name_ko'])} · {esc(ph['printer_type'])} · 본체 + RP-108 세트</p>
           <hr class="cutline">
           <dl class="receipt-lines">
             <div><dt><span>본체 — 캐논스토어 서울역점 판매가 (소비자가 {krw(ph_body["list_price_krw"])})</span></dt><dd>{krw(ph_body["price_krw"])}</dd></div>
@@ -1459,7 +2024,7 @@ def build_printer():
 </body>
 </html>
 '''
-    page = page_head("printer", title, desc, "printer/", "og-printer.png", "프린터 3년 영수증 — AI 2위 DCP-T730DW vs 진짜 1위 캐논 G3910", root, ld) + "\n" + body
+    page = page_head("printer", title, desc, "printer/", "og-printer.png", og_alt, root, ld, '<noscript><style>.load-state{display:none}</style></noscript>') + "\n" + body
     (BASE / "printer" / "index.html").write_text(page, encoding="utf-8")
     return len(page)
 
@@ -1469,9 +2034,9 @@ def build_printer():
 # ==========================================================================
 def contacts_item_html(m, r, pos):
     g = m["genrank"]
-    ref = rank_entry("products-health-contacts", g["name"])
-    prev = ref["previous_rank"] if ref else None
     sp = sparkline("products-health-contacts", g["name"])
+    mv_badge, mv_txt = item_move_html("products-health-contacts", g)
+    search = f"{m['display_name_ko']} {g['name']} {lens_short(m)} {'원데이' if m['replacement'] == 'daily' else '한달용'}".lower()
     qty, unit = lens_texts(m, r, True)
     formula = lens_formula(m, r, True)
     p = m["price"]
@@ -1488,7 +2053,7 @@ def contacts_item_html(m, r, pos):
     if daily:
         kv.append(("교체 주기", "원데이 — 1회 착용 후 폐기. 다목적 관리액이 필요 없습니다."))
     else:
-        kv.append(("교체 주기", "한달용 — 매월 교체(36개월 × 양안 2개 = 72개 → 6매팩 12팩). 착용일수와 무관하게 매월 교체한다고 가정했습니다."))
+        kv.append(("교체 주기", f"한달용 — 매월 교체({r['months']}개월 × 양안 2개 = {r['lenses']}개 → {r['packSize']}매팩 {r['packs']}팩). 착용일수와 무관하게 매월 교체한다고 가정했습니다."))
     kv.append(("단가 기준", price_txt))
     if m.get("bulk_option"):
         b = m["bulk_option"]
@@ -1509,14 +2074,14 @@ def contacts_item_html(m, r, pos):
     kv_html = "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in kv)
     first = " li-first" if pos == 0 else ""
     stamp_hidden = "" if pos == 0 else " hidden"
-    return f'''        <li class="ledger-item{first}" data-model="{esc(g['slug'])}">
+    return f'''        <li class="ledger-item{first}" data-model="{esc(g['slug'])}" data-search="{esc(search)}">
           <div class="li-main">
             <div class="li-rank">
               <span class="rank-num" data-role="rank">{pos + 1}</span>
               <span class="stamp" data-role="stamp"{stamp_hidden}>진짜 유지비 1위</span>
             </div>
             <div class="li-model">
-              <p class="li-kicker">GENRANK AI 추천 <b>#{g['rank']}</b> · 점수 {g['score']:.1f} <span class="move">{esc(move_text(g['rank'], prev))}</span></p>
+              <p class="li-kicker">GENRANK AI 추천 <b>#{g['rank']}</b> · 점수 {g['score']:.1f} {mv_badge} <span class="move">{esc(mv_txt)}</span></p>
               <h3 class="li-name">{esc(m['display_name_ko'])}</h3>
               <div class="li-tags">{''.join(tags)}</div>
               <figure class="spark">
@@ -1547,20 +2112,40 @@ def contacts_js_data():
     for m in CONTACT_MODELS:
         g = m["genrank"]
         d = {
-            "id": g["slug"], "display": m["display_name_ko"], "short": lens_short(m),
+            "id": g["slug"], "display": m["display_name_ko"], "short": lens_short(m), "label": lens_short(m), "name": g["name"],
             "genrankRank": g["rank"], "score": g["score"],
             "replacement": m["replacement"], "packSize": m["pack"]["lenses_per_pack"],
             "price": m["price"]["price_krw"],
+            "official": official_links("products-health-contacts", m),
         }
         if m.get("bulk_option"):
             b = m["bulk_option"]
             d["bulk"] = {"packSize": b["lenses_per_pack"], "price": b["price_krw"]}
+        d.update(hist_js_fields("products-health-contacts", g))
         models.append(d)
     return {
+        "cat": "contacts",
+        "catLabel": "콘택트렌즈 3년 영수증",
+        "week": WEEK,
+        "prevWeek": PREV_WEEK,
+        "collected": COLLECTED,
         "daysPerYear": 365,
         "monthsPerYear": 12,
         "solution": {"price": SOLUTION["price_krw"], "perMonth": SOLUTION["monthly_usage"]["bottles_per_month"]},
         "models": models,
+    }
+
+
+def landing_js_data():
+    """랜딩 첫 화면 빠른 계산기·저장한 비교 재계산을 위한 데이터 (세 카테고리 모델 + API 응답 파생 필드)."""
+    return {
+        "week": WEEK,
+        "prevWeek": PREV_WEEK,
+        "collected": COLLECTED,
+        "siteUrl": SITE_URL,
+        "cgm": cgm_js_data(),
+        "printer": printer_js_data(),
+        "contacts": contacts_js_data(),
     }
 
 
@@ -1569,19 +2154,28 @@ def build_contacts():
     cat_key = "products-health-contacts"
     rows = lens_rank([(m, lens_calc(m, 7, 3, True, False)) for m in CONTACT_MODELS])
     items = "\n".join(contacts_item_html(m, r, i) for i, (m, r) in enumerate(rows))
-    by_name = {m["genrank"]["name"]: m for m in CONTACT_MODELS}
-    r_oas = lens_calc(by_name["ACUVUE OASYS 1-Day with HydraLuxe"], 7, 3, True)
-    r_vita = lens_calc(by_name["아큐브 비타"], 7, 3, True)
-    diff = r_oas["cost"] - r_vita["cost"]
-    ratio = r_oas["cost"] / r_vita["cost"]
+    # AI 추천 1위·진짜 1위는 모두 GenRank API 응답 rank에서 동적으로 선정한다.
+    ai_m = ai_top(CONTACT_MODELS)
+    win_m, r_win = rows[0]
+    ai_pos = next(i for i, (m, _) in enumerate(rows) if m is ai_m) + 1
+    r_ai = lens_calc(ai_m, 7, 3, True)
+    diff = r_ai["cost"] - r_win["cost"]
+    ratio = r_ai["cost"] / r_win["cost"]
     be_main, be_sub, w_star = lens_breakeven(rows, 7, 3, True)
     sol = SOLUTION
+    ai_short, win_short = lens_short(ai_m), lens_short(win_m)
 
-    title = "콘택트렌즈 3년 영수증 — AI 1위 원데이 vs 한달용, 손익분기 주 1.5일 | 고른 뒤 3년"
+    title = f"콘택트렌즈 3년 영수증 — AI 1위 {ai_short} vs 진짜 1위 {win_short}, 손익분기 주 {w_star:.1f}일 | 고른 뒤 3년"
     desc = (
-        "AI 추천 1위 아큐브 오아시스 1-Day는 3년 ₩2,628,000, 한달용 아큐브 비타(AI 10위)는 관리액을 넣어도 ₩564,000. "
-        "주 착용일수·기간·관리액 포함 여부에 따라 순위와 손익분기가 바뀌는 콘택트렌즈 3년 영수증."
+        f"AI 추천 1위 {ai_short}는 3년 {krw(r_ai['cost'])}, 진짜 1위 {win_short}(AI {win_m['genrank']['rank']}위)는 관리액을 넣어도 {krw(r_win['cost'])}. "
+        f"주 착용일수·기간·관리액 포함 여부에 따라 순위와 손익분기가 바뀌는 콘택트렌즈 3년 영수증."
     )
+    if ai_pos > 1:
+        deck = (f"AI 추천 1위는 {esc(ai_short)} (3년 {krw(r_ai['cost'])}). 진짜 1위 {esc(win_short)}(AI {win_m['genrank']['rank']}위)는 관리액을 넣어도 "
+                f"<strong>{krw(r_win['cost'])}</strong>으로 {ratio:.1f}배 쌉니다. 주 {w_star:.1f}일 이상 착용하면 한달용, 그보다 덜 쓰면 원데이가 이깁니다.")
+    else:
+        deck = f"AI 추천 1위 <strong>{esc(ai_short)}</strong>가 관리액을 포함해도 3년 총비용 1위입니다. 주 {w_star:.1f}일 이상 착용하면 한달용이 더 저렴해집니다."
+    og_alt = f"콘택트렌즈 3년 영수증 — AI 1위 {ai_short} vs 진짜 1위 {win_short}"
     ld = {
         "@context": "https://schema.org", "@type": "WebPage", "name": title, "description": desc,
         "url": SITE_URL + "contacts/", "inLanguage": "ko-KR", "dateModified": COLLECTED,
@@ -1594,9 +2188,12 @@ def build_contacts():
   <header class="page-hero">
     <p class="kicker">콘택트렌즈 · 양안 착용 기준 · GenRank {WEEK} 주차 · 공식 판매가 {COLLECTED} 확인</p>
     <h1 class="page-title">콘택트렌즈<br>3년 영수증</h1>
-    <p class="page-deck">AI 추천 1위는 매일 버리는 원데이 렌즈(3년 {krw(r_oas['cost'])}). 한달용 아큐브 비타(AI 10위)는 관리액을 넣어도 <strong>{krw(r_vita['cost'])}</strong>으로 {ratio:.1f}배 쌉니다. 주 {w_star:.1f}일 이상 착용하면 한달용, 그보다 덜 쓰면 원데이가 이깁니다.</p>
+    <p class="page-deck">{deck}</p>
     <p class="verdict" id="verdict" aria-live="polite">{lens_verdict(7, 3, True, False)}</p>
   </header>
+{weekly_strip_html(cat_key)}
+{do_next_html(root, cat_key, win_m, r_win['cost'], ai_m, r_ai['cost'], ai_pos)}
+{load_state_html()}
   <noscript><div class="notice notice-info"><p>자바스크립트가 꺼져 있어 기본 조건(주 7일 · 3년 · 관리액 포함) 영수증을 보여드립니다.</p></div></noscript>
   <aside class="notice notice-info js-notice" id="js-notice" role="status" hidden><p id="js-notice-text"></p></aside>
   <div class="layout">
@@ -1635,6 +2232,7 @@ def build_contacts():
           <button type="button" id="share-btn" class="btn btn-primary">영수증 공유하기</button>
           <p class="share-msg" id="share-msg" role="status" aria-live="polite"></p>
         </div>
+{save_panel_html()}
       </section>
     </aside>
     <div class="layout-main">
@@ -1642,17 +2240,19 @@ def build_contacts():
         <p class="section-label">BREAK-EVEN · 손익분기 역전</p>
         <p class="notice-title" id="be-main">{esc(be_main)}</p>
         <p id="be-sub">{esc(be_sub)}</p>
-        <p class="fine">비교 기준: AI 추천 1위 원데이(아큐브 오아시스 1-Day) vs 최저가 한달용. 한달용은 착용일수와 무관하게 매월 교체(36개월 × 양안 2개 = 72개)로 계산했고, 원데이는 착용일수에 비례합니다.</p>
+        <p class="fine">비교 기준: AI 추천 1위 원데이({esc(ai_short)}) vs 최저가 한달용. 한달용은 착용일수와 무관하게 매월 교체(36개월 × 양안 2개 = 72개)로 계산했고, 원데이는 착용일수에 비례합니다.</p>
       </aside>
 
       <section aria-labelledby="ledger-title">
         <div class="ledger-head">
           <h2 class="ledger-title" id="ledger-title">3년 총비용 순위</h2>
           <p class="ledger-sub">양안 착용 · 같은 조건에서 3년 동안 드는 돈이 적은 순. 원데이는 착용일수에 비례하고, 한달용은 매월 교체 기준입니다.</p>
+{ledger_filter_html()}
         </div>
         <ol class="ledger" id="ledger">
 {items}
         </ol>
+{empty_state_html()}
         <p class="fine">* 한달용 3종의 관리액은 1병 = 1개월 가정으로 36개월 36병({krw(sol['cost_3y_krw'])})을 동일하게 가산했습니다(제조사 공식 사용기간 문구 미확인). 원데이 2종은 관리액 0원입니다. 렌즈는 난시·다공점 포함 구분 없이 근시용 공개 예약 판매가 기준입니다.</p>
       </section>
 
@@ -1679,7 +2279,7 @@ def build_contacts():
 </body>
 </html>
 '''
-    page = page_head("contacts", title, desc, "contacts/", "og-contacts.png", "콘택트렌즈 3년 영수증 — AI 1위 원데이 vs 한달용, 손익분기 주 1.5일", root, ld) + "\n" + body
+    page = page_head("contacts", title, desc, "contacts/", "og-contacts.png", og_alt, root, ld, '<noscript><style>.load-state{display:none}</style></noscript>') + "\n" + body
     (BASE / "contacts" / "index.html").write_text(page, encoding="utf-8")
     return len(page)
 
@@ -1766,11 +2366,37 @@ def build_method():
     }
 
     def scope_items(cat_key):
-        parts = []
-        for m in cat_models[cat_key]:
-            g = m["genrank"]
-            parts.append(f"#{g['rank']} {esc(g['name'])}")
-        return " · ".join(parts)
+        return scope_items_list(cat_models[cat_key])
+
+    def scope_items_list(models):
+        return " · ".join(f"#{m['genrank']['rank']} {esc(m['genrank']['name'])}" for m in sorted(models, key=lambda x: x["genrank"]["rank"]))
+
+    # GenRank API 응답(rank·score·previous_rank·history)에서 파생한 비교 기준값 — 표로 공개
+    drv = build_genrank_derived()
+    drv_rows = []
+    for key in CAT_KEYS:
+        c = drv["categories"][key]
+        cmp_ = c["comparison"]
+        top = c["ai_top"]
+        w = cmp_["winner"]
+        hl = weekly_highlight(key)
+        mv_txt = []
+        if hl["up"]:
+            x = hl["up"][0]
+            mv_txt.append(f"▲ {short_display(x['display'])} {x['prev_rank']}→{x['rank']} (▲{x['week_delta']})")
+        if hl["down"]:
+            x = hl["down"][0]
+            mv_txt.append(f"▼ {short_display(x['display'])} {x['prev_rank']}→{x['rank']} (▼{-x['week_delta']})")
+        if not mv_txt:
+            mv_txt.append("동일")
+        drv_rows.append(
+            f'<tr><td>{esc(c["category_name_ko"])}</td>'
+            f'<td>AI 1위 {esc(top["display"])} (#{top["rank"]} · {top["score"]:.1f})</td>'
+            f'<td>{esc(w["display"])} — AI {w["ai_rank"]}위 · {krw(w["cost_3y_krw"])}</td>'
+            f'<td>+{krw(cmp_["diff_vs_ai_krw"])} · 같은 예산이면 {cmp_["same_budget_years"]}년 · AI 순위 격차 {cmp_["rank_gap"]}계단 · 점수 차 {cmp_["score_gap"]}</td>'
+            f'<td>{esc(" · ".join(mv_txt))}</td></tr>'
+        )
+    drv_rows_html = "".join(drv_rows)
 
     body = f'''{site_header(root, "method", None)}
 <main id="main" class="wrap">
@@ -1790,10 +2416,31 @@ def build_method():
       <dt>기간</dt><dd>3년 = 1,095일 = 36개월 (선택 기간 1·2·3년, 프린터 월 출력량 50~500장, 주 착용일수 1~7일)</dd>
       <dt>통화·가격</dt><dd>대한민국 원(KRW) · 부가세 포함 · 배송비·쿠폰·카드 할인·이벤트 증정 미반영</dd>
       <dt>공식 출처</dt><dd>{n_sources}건 — 모두 URL·확인일({COLLECTED})·근거 문구 기록</dd>
-      <dt>검증</dt><dd>독립 재계산(<a href="../verify.py">verify.py</a>)으로 계산값 20개·순위표 4개·GenRank 순위·출처 {n_sources}건 대조 — 오류 0건 · 경고 0건</dd>
+      <dt>검증</dt><dd>독립 재계산(<a href="../verify.py">verify.py</a>)으로 계산값 20개·순위표 4개·GenRank 순위·파생 기준값(<span class="mono">data/genrank_derived.json</span>)·출처 {n_sources}건 대조 — 오류 0건 · 경고 0건</dd>
       <dt>사용 API</dt><dd>GenRank API v2를 <span class="mono">fetch_genrank.py</span>가 <span class="mono">urllib.request</span>로 직접 호출: <span class="mono">GET /categories?language=ko&amp;limit=1000</span> · <span class="mono">GET /categories/{{key}}/rankings?language=ko</span> · <span class="mono">GET /categories/{{key}}/history?language=ko&amp;weeks=11&amp;top=15</span> (한국 3개 카테고리) — API 키는 금고·Repository secret의 <span class="mono">GENRANK_API_KEY</span> 환경변수에서만 읽고 저장소에 포함하지 않음</dd>
       <dt>갱신 구조</dt><dd><span class="mono">python3 build.py --refresh</span> → <span class="mono">fetch_genrank.py</span>가 API v2 응답을 받아 <span class="mono">data/</span>의 JSON<small>(rank·hist·categories)</small>을 원자적으로 교체 → <span class="mono">build.py</span>가 정적 HTML 재생성. 주간 자동 갱신은 <span class="mono">ci/refresh-data.yml</span> Actions 템플릿을 <span class="mono">.github/workflows/refresh-data.yml</span>로 두면 매주 월요일 06:00 KST에 같은 과정을 자동 실행·커밋합니다. 브라우저 런타임에는 API 키가 없어 사이트가 직접 외부 API를 호출하지 않습니다.</dd>
+      <dt>파생 기준값</dt><dd><span class="mono">data/genrank_derived.json</span> — <span class="mono">build.py build_genrank_derived()</span>가 API 응답(rank·score·previous_rank·history)과 3년 TCO에서 계산: 카테고리별 <span class="mono">ai_top</span>(rank==1), <span class="mono">comparison</span>(winner·benchmark·diff_vs_ai_krw·same_budget_years·rank_gap·score_gap), <span class="mono">weekly_moves</span>(week_delta·window_delta).</dd>
     </dl>
+  </section>
+
+  <section class="section" aria-labelledby="derived-title">
+    <div class="section-head"><div><p class="section-label">DERIVED · GenRank API 응답을 비교 기준으로</p><h2 class="section-title" id="derived-title">rank · score · history를 계산에 직접 씁니다</h2><p class="section-deck">화면의 순위·AI 1위·차액은 하드코딩이 아니라 <span class="mono">data/rank_*.json</span>·<span class="mono">data/hist_*.json</span>(GenRank API v2 응답)에서 매 빌드마다 계산합니다. 결과는 <span class="mono">data/genrank_derived.json</span>에 저장하고 verify.py가 다시 대조합니다.</p></div></div>
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead><tr><th scope="col">카테고리</th><th scope="col">rank — AI 추천 1위 선정</th><th scope="col">3년 TCO 1위 (rank + 가격)</th><th scope="col">동일 예산 대비 AI 1위와 차액</th><th scope="col">previous_rank · history — 주간 변동</th></tr></thead>
+        <tbody>
+{drv_rows_html}
+        </tbody>
+      </table>
+    </div>
+    <ul class="principles" style="margin-top:14px">
+      <li><b>rank</b> — <span class="mono">/categories/{{key}}/rankings</span> 응답에서 <span class="mono">rank == 1</span>인 모델을 <span class="mono">ai_top()</span>으로 선정합니다. 코드에 특정 모델을 AI 1위로 적어 둔 값은 없습니다.</li>
+      <li><b>score</b> — AI 1위 점수와 진짜 1위 점수의 차이(<span class="mono">score_gap</span>)를 함께 계산합니다.</li>
+      <li><b>previous_rank</b> — rank 파일의 previous_rank로 전주 대비 ▲/▼/동일 배지를 만들고, 랜딩 영수증 카드·상세 상단·모델 행마다 표시합니다.</li>
+      <li><b>history</b> — <span class="mono">/categories/{{key}}/history?weeks=11&amp;top=15</span> 응답의 points로 스파크라인과 최근 10~11주 최다 상승·하락을 계산합니다.</li>
+      <li><b>동일 예산 대비 차액</b> — benchmark(같은 비교 범위의 AI 최상위 모델) 3년 비용 − 진짜 1위 3년 비용 = <span class="mono">diff_vs_ai_krw</span>; AI 1위 예산으로 진짜 1위 모델을 쓸 수 있는 기간 = <span class="mono">same_budget_years</span>.</li>
+      <li>브라우저(<span class="mono">assets/site.js</span>)도 조건을 바꿀 때마다 같은 모델 데이터(rank·score·prevRank·firstRank)로 AI 1위와 차액을 다시 계산합니다.</li>
+    </ul>
   </section>
 
   <section class="section" aria-labelledby="formula-title">
@@ -1834,8 +2481,8 @@ def build_method():
     <p class="section-deck">각 카테고리 상위 15위 중 소모품·교체 주기가 명확하고 공식 판매가를 확인할 수 있는 모델만 골랐습니다. 15위 밖 모델과 다른 품목은 계산하지 않았습니다.</p>
     <dl class="meta-dl" style="margin-top:14px">
       <dt>가정용 건강 측정기기</dt><dd>연속혈당측정기 {len(CGM_MODELS)}종 — {scope_items('products-health-monitors')}</dd>
-      <dt>프린터 및 스캐너 — 문서</dt><dd>{len(PRINTER_DOC)}종 — {scope_items('products-electronics-printers').split(' · 캐논 SELPHY CP1500')[0]}</dd>
-      <dt>프린터 및 스캐너 — 사진</dt><dd>1종 — #1 캐논 SELPHY CP1500 (포토프린터, 별도 영수증)</dd>
+      <dt>프린터 및 스캐너 — 문서</dt><dd>{len(PRINTER_DOC)}종 — {scope_items_list(PRINTER_DOC)}</dd>
+      <dt>프린터 및 스캐너 — 사진</dt><dd>1종 — #{PRINTER_PHOTO['genrank']['rank']} {esc(PRINTER_PHOTO['genrank']['name'])} (포토프린터, 별도 영수증)</dd>
       <dt>콘택트렌즈</dt><dd>{len(CONTACT_MODELS)}종 — {scope_items('products-health-contacts')}</dd>
     </dl>
   </section>
@@ -1861,14 +2508,14 @@ def build_method():
     <div class="section-head"><div><p class="section-label">VERIFY · 검증과 재현</p><h2 class="section-title" id="verify-title">검증·재현 방법</h2></div></div>
     <div class="two-col">
       <div>
-        <p><a href="../verify.py">verify.py</a>가 <span class="mono">data/tco_verified_sources.json</span>을 독립적으로 다시 계산해 <span class="mono">data/tco_calc_results.json</span>과 대조합니다. 검증 항목: ① 출처 {n_sources}건 모두 URL·확인일({COLLECTED})·근거 보유 ② 모델의 GenRank 순위·이름·slug·점수가 {WEEK} 주차 순위 파일과 일치 ③ 카테고리별 3년 TCO 재계산값과 저장값 일치(계산값 20개·순위표 4개) ④ 확인 못 한 비용(null)에 미확인 사유 부착, 0원 대체 없음 ⑤ 결과 요약표와 재계산 순위 일치.</p>
+        <p><a href="../verify.py">verify.py</a>가 <span class="mono">data/tco_verified_sources.json</span>을 독립적으로 다시 계산해 <span class="mono">data/tco_calc_results.json</span>과 대조합니다. 검증 항목: ① 출처 {n_sources}건 모두 URL·확인일({COLLECTED})·근거 보유 ② 모델의 GenRank 순위·이름·slug·점수가 {WEEK} 주차 순위 파일과 일치 ③ 카테고리별 3년 TCO 재계산값과 저장값 일치(계산값 20개·순위표 4개) ④ 확인 못 한 비용(null)에 미확인 사유 부착, 0원 대체 없음 ⑤ 결과 요약표와 재계산 순위 일치 ⑥ 파생 기준값(<span class="mono">data/genrank_derived.json</span>의 ai_top·diff_vs_ai_krw·same_budget_years·weekly_moves)이 rank·history·TCO 재계산과 일치.</p>
         <p class="verdict" style="margin-top:14px">검증 결과: <b>오류 0건 · 경고 0건</b> (<span class="mono">data/tco_calc_results.json</span>의 <span class="mono">ok: true</span>).</p>
       </div>
       <div>
         <p>빌드: <span class="mono">python3 build.py</span> → 정적 HTML·사이트맵·robots 생성(데이터는 <span class="mono">data/</span>의 JSON만 읽음). 갱신: <span class="mono">GENRANK_API_KEY=... python3 build.py --refresh</span> → <span class="mono">fetch_genrank.py</span>가 GenRank API v2를 호출해 <span class="mono">data/</span> 스냅샷을 다시 쓴 뒤 빌드.</p>
         <p>로컬 미리보기: <span class="mono">python3 -m http.server 8000</span> 후 <span class="mono">http://localhost:8000/</span>.</p>
         <p>GenRank API v2 응답 스냅샷: <span class="mono">data/rank_products-*.json</span>({WEEK} 주차 순위), <span class="mono">data/hist_products-*.json</span>(최근 10~11주 히스토리), <span class="mono">data/categories_ko.json</span>(카테고리 목록). API 키는 어디에도 저장되어 있지 않으며 빌드가 키 접두사 패턴을 자동 검사합니다.</p>
-        <p>오류 처리: <span class="mono">fetch_genrank.py</span>는 HTTP 오류·빈 응답·형식 오류가 나면 그 파일의 기존 스냅샷을 그대로 두고 실패를 알립니다(종료코드 1). 사이트는 데이터가 비거나 계산이 실패하면 정적 기본 영수증을 유지한 채 안내 문구를 표시합니다.</p>
+        <p>오류 처리: <span class="mono">fetch_genrank.py</span>는 HTTP 오류·빈 응답·형식 오류가 나면 그 파일의 기존 스냅샷을 그대로 두고 실패를 알립니다(종료코드 1). 브라우저에서는 데이터를 불러오는 동안 스켈레톤 로딩 안내를 보여 주고, 불러오지 못하면 오류 안내와 <b>다시 시도</b> 버튼을 표시하며 정적 기본 영수증은 그대로 유지합니다. 모델 이름 필터에서 결과가 없으면 <b>필터 초기화</b> 버튼을 보여 주고, <span class="mono">localStorage</span>가 차단된 환경에서는 저장 대신 안내 문구를 표시합니다.</p>
       </div>
     </div>
   </section>
@@ -1982,6 +2629,8 @@ def main():
         if not refresh_ok:
             print("[refresh] GenRank API 갱신 실패 — 기존 data/ 스냅샷을 그대로 사용해 빌드를 계속합니다.", file=sys.stderr)
     print("빌드 시작:", BASE)
+    write_genrank_derived()
+    print("  data/genrank_derived.json — GenRank API 응답(rank·score·previous_rank·history) 파생 기준값 생성")
     sizes = {}
     sizes["index.html"] = build_landing()
     sizes["cgm/index.html"] = build_cgm()

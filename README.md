@@ -9,6 +9,7 @@ GenRank.com 개발·영상 공모전 2027(개발 트랙) 출품작입니다. Gen
 - 공식 출처: **50건** (모두 URL·확인일·근거 문구 기록)
 - 계산 범위: **3개 카테고리 · 15개 모델** — 연속혈당측정기(CGM) 4 · 프린터 6(문서 5 + 사진 1) · 콘택트렌즈 5
 - **GenRank API v2를 직접 호출하는 코드가 이 저장소에 있습니다** — `fetch_genrank.py`가 `urllib.request`로 GenRank API v2(`/categories`, `/categories/{key}/rankings`, `/categories/{key}/history`)를 호출해 `data/` 스냅샷을 갱신하고, `python3 build.py --refresh`가 갱신 후 정적 HTML을 다시 만듭니다. **API 키는 저장소 어디에도 없으며** 환경변수 `GENRANK_API_KEY`(로컬 금고·GitHub Repository secret)에서만 읽습니다.
+- **3차 보강(2026-12-30)** — 첫 화면 빠른 계산기, 내 조건 저장·다시 보기(localStorage), 이번 주 GenRank 순위 변동 배지(API `previous_rank`·`history`에서 계산), 결과 바로 아래 실행 CTA(공식 판매가·소모품 재확인 · 영수증 텍스트 복사 · 현재 조건 링크 · 구매 전 30초 체크리스트), 로딩 스켈레톤·오류 재시도·빈 필터 결과·localStorage 차단 안내, API 응답에서 파생한 비교 기준값(`data/genrank_derived.json`: AI 1위 선정 · 동일 예산 대비 차액 · 주간 변동). 자세한 내용은 아래 “3차 보강” 절 참고.
 
 ---
 
@@ -16,13 +17,24 @@ GenRank.com 개발·영상 공모전 2027(개발 트랙) 출품작입니다. Gen
 
 | URL | 파일 | 내용 |
 | --- | --- | --- |
-| `/` | `index.html` | 메인 랜딩 — 순위가 뒤집힌 **하이라이트 영수증 3장**, 3개 카테고리 진입, 계산 방법·원칙 요약 |
-| `/cgm/` | `cgm/index.html` | **연속혈당측정기(CGM) 3년 영수증** — 꾸러미 할인 토글, 기간 1/2/3년 슬라이더, 1형 당뇨 요양비 기준금액(10,000원/일·11,000원/일) 참고 표, **바로잰 Fit 보정비 별도·미포함 경고**, 모델별 공식 출처·교체 주기·계산식 펼침, 최근 11주 순위 스파크라인 |
-| `/printer/` | `printer/index.html` | **프린터 3년 영수증** — 월 출력량 슬라이더(50~500장) + 프리셋(100/300장), 동봉 잉크(토너) 포함/제외 보수적 계산 토글, **캐논 SELPHY CP1500 사진 월 20장 별도 영수증**, 본체·소모품 공식 출처·ISO 출력매수·계산식 펼침 |
-| `/contacts/` | `contacts/index.html` | **콘택트렌즈 3년 영수증** — 주 착용일수(1~7일) 슬라이더 + 기간(1/2/3년), **손익분기 역전 배너**, 한달용 관리액 포함/제외 토글(1병=1개월 가정 명시), 알콘 토탈원 90P 대용량 옵션, 공식 출처·가격 기준 |
-| `/method/` | `method/index.html` | 계산식 4종, **출처 50건 전체 목록**, 미확인·제외 항목, 검증·재현 방법, 한계·면책, AI 도구 사용 범위 |
+| `/` | `index.html` | 메인 랜딩 — **첫 화면 빠른 계산기**(조건 버튼·슬라이더로 즉시 1위·차액 계산, 영수증으로 이동), **저장한 내 조건으로 바로 보기**(지난 방문 대비 변경 여부), **이번 주 GenRank 순위 변동판**, 순위가 뒤집힌 **하이라이트 영수증 3장**(카드마다 주간 변동 줄), 3개 카테고리 진입, 계산 방법·원칙 요약 |
+| `/cgm/` | `cgm/index.html` | **연속혈당측정기(CGM) 3년 영수증** — 꾸러미 할인 토글, 기간 1/2/3년 슬라이더, 1형 당뇨 요양비 기준금액(10,000원/일·11,000원/일) 참고 표, **바로잰 Fit 보정비 별도·미포함 경고**, 모델별 공식 출처·교체 주기·계산식 펼침, 최근 11주 순위 스파크라인, **결과 바로 아래 실행 CTA·구매 전 30초 체크리스트**, 내 비교 목록 저장·모델 이름 필터 |
+| `/printer/` | `printer/index.html` | **프린터 3년 영수증** — 월 출력량 슬라이더(50~500장) + 프리셋(100/300장), 동봉 잉크(토너) 포함/제외 보수적 계산 토글, **캐논 SELPHY CP1500 사진 월 20장 별도 영수증**, 본체·소모품 공식 출처·ISO 출력매수·계산식 펼침, 실행 CTA·체크리스트 |
+| `/contacts/` | `contacts/index.html` | **콘택트렌즈 3년 영수증** — 주 착용일수(1~7일) 슬라이더 + 기간(1/2/3년), **손익분기 역전 배너**, 한달용 관리액 포함/제외 토글(1병=1개월 가정 명시), 알콘 토탈원 90P 대용량 옵션, 공식 출처·가격 기준, 실행 CTA·체크리스트 |
+| `/method/` | `method/index.html` | 계산식 4종, **GenRank API 응답(rank·score·history)을 비교 기준으로 쓰는 방법(파생 기준값 표)**, **출처 50건 전체 목록**, 미확인·제외 항목, 검증·재현 방법, 한계·면책, AI 도구 사용 범위 |
 
-모든 페이지는 **JavaScript 실행 전 첫 HTML 안에 본문·핵심 표·숫자·출처 링크**가 들어 있는 정적 HTML입니다(`build.py`가 생성). JS가 하는 일은 조건(기간·출력량·착용일수·토글)이 바뀔 때 숫자와 순위를 다시 계산하고 현재 조건을 URL 쿼리로 복사하는 것뿐입니다.
+모든 페이지는 **JavaScript 실행 전 첫 HTML 안에 본문·핵심 표·숫자·출처 링크**가 들어 있는 정적 HTML입니다(`build.py`가 생성). JS가 하는 일은 조건(기간·출력량·착용일수·토글)이 바뀔 때 숫자와 순위를 다시 계산하고, 첫 화면 빠른 계산·내 조건 저장·체크리스트·필터·오류 안내를 처리하며 현재 조건을 URL 쿼리로 복사하는 것입니다.
+
+### 3차 보강 기능 (2026-12-30)
+
+| 요구 항목 | 구현 |
+| --- | --- |
+| **첫 화면 즉시 사용** | 랜딩 히어로 바로 아래 `#quick` 빠른 계산기: 조건 칩 `[CGM · 3년] [CGM · 꾸러미] [프린터 · 월 300장] [프린터 · 월 100장] [렌즈 · 주 2일] [렌즈 · 매일]` + 기간·월 출력량·주 착용일 슬라이더 + 꾸러미/동봉 잉크/관리액 토글. 누르는 즉시 1위·AI 1위·차액을 계산하고 `[영수증으로 →]`가 같은 조건의 URL(`cgm/?y=3&bundle=1` 등)로 이동합니다. JS 없이도 기본값(3년·월 300장·주 2일) 결과가 정적 HTML에 있습니다. |
+| **내 조건 저장 · 다시 찾아올 이유** | 조건 패널의 **내 비교 목록 저장**(상세 3개 페이지)·랜딩의 **이 조건 저장하기** → `localStorage`(`rc3.saved.v1`)에 조건·결과·주차·시각 저장. 랜딩 `#saved` “저장한 내 조건으로 바로 보기”와 상세 사이드의 “저장된 비교”에 링크·미리보기·**지난 방문 대비 변동 여부**(같은 주차면 “변동 없음”, 새 주차면 1위·AI 1위 변동, 삭제 버튼)를 표시. 지난 방문(`rc3.lastVisit.v1`)과 주차가 다르면 이번 주 변동 목록을 안내합니다. |
+| **주간 변동 하이라이트** | `data/rank_*.json`의 `previous_rank`(전주 대비 ▲/▼/동일)와 `data/hist_*.json`(최근 10~11주, `window_delta`)로 계산: 랜딩 영수증 카드 3장의 `.rc-week`, 랜딩 `#weekly` 변동판(3개 카테고리), 상세 상단 `#weekly-strip`(예: 바로잰 Fit 14→7 ▲7 · 최근 11주 36→7 ▲29), 모델 행마다 `이번 주 ▲7/▼4/동일` 배지와 스파크라인 캡션(변동 포함). |
+| **결과 후 실행 CTA** | 상세 3개 페이지의 verdict 바로 아래 `#do-next`: **공식 판매가·소모품 재확인**(현재 진짜 1위 모델의 검증된 공식몰·판매처·꾸러미/대용량 토너 URL로 직결, 조건을 바꾸면 1위가 바뀔 때 즉시 갱신 — 예: 콘택트렌즈 주 1일이면 AI 1위 아큐브 오아시스), **영수증 텍스트 복사**(클립보드 + “복사됨!” 피드백), **현재 조건 링크 공유**(URL 쿼리 반영), **구매 전 30초 체크리스트**(체크 상태 `localStorage` `rc3.checklist.v1` 저장). |
+| **빈 결과·느린 응답·오류 안내** | 데이터 초기화 동안 `.load-state` 스켈레톤(느린 기기·지연 시 표시, JS 꺼짐이면 `<noscript><style>`로 숨김), 실패 시 `#load-error` 오류 안내 + **다시 시도**(재시도 횟수 안내) + 정적 영수증 유지, 모델 이름 필터의 **빈 결과**(`#empty-state` + **필터 초기화** 버튼), `localStorage` 차단 환경(`try/catch` + 메모리 폴백 + `.storage-note` 안내). |
+| **GenRank API 응답을 비교 기준으로** | `rank == 1`인 모델을 `ai_top()`으로 선정(하드코딩 없음), `score` 격차, `previous_rank` 전주 변동, `history` 최근 10~11주 변화, **동일 예산 대비 AI 1위와 차액**(`diff_vs_ai_krw`)과 같은 예산으로 쓸 수 있는 기간(`same_budget_years`)을 `build.py`와 `assets/site.js`가 계산합니다. 결과는 `data/genrank_derived.json`에 저장되고 `verify.py`가 다시 대조하며 `/method/`에 표로 공개합니다. |
 
 - 페이지별 고유 `<title>`, `<meta name="description">`, `<link rel="canonical">`, `og:title`, `og:description`, `og:image`(1200×630), `og:url`, `twitter:card`, JSON-LD 포함
 - 모든 페이지 상단·하단에 `출처: GenRank.com (한국 인덱스 · 2026-12-27 주차)` + 카테고리 GenRank 링크(`https://www.genrank.com/ko-kr/c/{key}`)
@@ -52,6 +64,7 @@ GenRank.com 개발·영상 공모전 2027(개발 트랙) 출품작입니다. Gen
 - `data/tco_calc_results.json` — 독립 재계산 검증 결과(`ok: true`, 경고 0건). 
 - `data/rank_products-{key}.json` — GenRank API v2 **2026-12-27 주차** 한국 인덱스 카테고리 순위(상위 50위, 이전 주차 순위·점수 포함).
 - `data/hist_products-{key}.json` — 최근 10~11주 순위 히스토리(스파크라인용).
+- `data/genrank_derived.json` — **GenRank API 응답 파생 기준값**(`build.py build_genrank_derived()`가 생성): 카테고리별 `ai_top`(`rank == 1`), `comparison`(`winner`·`benchmark`·`diff_vs_ai_krw`·`same_budget_years`·`rank_gap`·`score_gap`), `weekly_moves`(`week_delta`=previous_rank−rank, `window_delta`=history 첫 rank−현재 rank).
 - `data/categories_ko.json` — `GET /categories?language=ko&limit=1000` 응답(전체 657개 카테고리 목록 스냅샷, `fetch_genrank.py`가 갱신).
 
 대상 카테고리 key:
@@ -118,23 +131,28 @@ python3 -m http.server 8000
 - `fetch_genrank.py`: GenRank.com API v2를 `urllib.request`로 호출(`Authorization: Bearer $GENRANK_API_KEY`)해 `data/categories_ko.json`·`data/rank_products-*.json`·`data/hist_products-*.json`을 갱신합니다. 키가 없으면 명확한 오류로 종료(코드 2), HTTP 오류·빈 응답·형식 오류면 기존 스냅샷 보존 + 오류 안내(코드 1).
 - `build.py`: `data/`의 JSON만 읽어 `index.html`, `cgm/index.html`, `printer/index.html`, `contacts/index.html`, `method/index.html`, `sitemap.xml`, `robots.txt`, `.nojekyll`을 생성하고, 쓴 글자만 모아 `assets/fonts/*.woff2`(Noto Serif/Sans/Mono CJK KR, OFL)를 서브셋합니다. `--refresh`를 주면 `fetch_genrank.py`를 먼저 실행합니다(실패하면 기존 스냅샷으로 빌드하고 종료코드 1).
 - `ci/refresh-data.yml`: GitHub Actions 주간 자동 갱신 워크플로 템플릿 — 매주 월요일 06:00 KST(일 21:00 UTC): `python3 build.py --refresh` → `verify.py` → 비밀값 누출 검사 → 변경 시 `main`·`gh-pages` 커밋·푸시. GitHub Actions에서 돌리려면 `.github/workflows/refresh-data.yml`로 복사해 두면 됩니다(위 “주간 자동 갱신” 참고).
-- `verify.py`: `data/tco_verified_sources.json`을 독립적으로 다시 계산해 저장된 calc 값·`tco_calc_results.json`(20행)·순위표 4개·GenRank 순위 파일(id·name·slug·score)·출처 50건의 URL·확인일·근거를 대조합니다.
+- `verify.py`: `data/tco_verified_sources.json`을 독립적으로 다시 계산해 저장된 calc 값·`tco_calc_results.json`(20행)·순위표 4개·GenRank 순위 파일(id·name·slug·score)·**파생 기준값 `data/genrank_derived.json`(ai_top·diff_vs_ai_krw·same_budget_years·weekly_moves)**·출처 50건의 URL·확인일·근거를 대조합니다.
 - 폰트 폴더가 다른 환경에서는 `RC_FONT_DIR=/path/to/fonts python3 build.py` (Serif/Sans/Mono CJK KR `.ttf` 3종과 `OFL.txt` 포함)로 지정하세요. 폰트가 없으면 서브셋을 건너뛰고 시스템 폰트로 폴백합니다.
-- `_qa/qa_check.py`: 로컬 HTTP 서버를 띄워 Playwright(Chromium headless)로 390×844·1280×800 스크린샷과 상호작용을 검증합니다(171개 체크). 실행에는 `playwright` 패키지와 Chromium이 필요합니다.
+- `_qa/qa_check.py`: 로컬 HTTP 서버를 띄워 Playwright(Chromium headless)로 390×844·1280×800 스크린샷과 상호작용을 검증합니다(213개 체크 — 기존 171개 + 3차 보강 42개: 빠른 계산기·저장·주간 변동·CTA·체크리스트·필터 빈 결과·localStorage 차단·로딩 스켈레톤·오류 재시도). 실행에는 `playwright` 패키지와 Chromium이 필요합니다.
 
 ```bash
-python3 _qa/qa_check.py     # 결과: 171/171 통과, 실패 0
+python3 _qa/qa_check.py     # 결과: 213/213 통과, 실패 0
 ```
 
-### 검증 요약 (2026-12-30)
+### 검증 요약 (2026-12-30 · 3차 보강 반영)
 
-- `verify.py`: **오류 0건 / 경고 0건** — 계산값 20개 재계산, 순위표 4개, 출처 50건 대조
-- `_qa/qa_check.py`: **171개 체크 전부 통과** — 콘솔 오류 0, 실패 요청 0, 가로 넘침 0
+- `verify.py`: **오류 0건 / 경고 0건** — 계산값 20개 재계산, 순위표 4개, 출처 50건, 파생 기준값(ai_top·비교 차액·주간 변동 week_delta·window_delta) 대조
+- `_qa/qa_check.py`: **213개 체크 전부 통과** — 콘솔 오류 0, 실패 요청 0, 가로 넘침 0
   - CGM·프린터·콘택트렌즈 슬라이더·프리셋·토글 조작 시 TCO·순위·계산식·판정 문구가 실제로 재계산되는지
   - 바로잰 Fit의 `별도·미확인` 배지가 모든 상태에서 유지되는지
   - `영수증 공유하기` → URL 쿼리 반영·클립보드 복사·재방문 시 상태 복원
   - 잘못된 쿼리(`?y=9`, `?m=999` 등) → 안내 박스 + 기본값 폴백
-  - 인라인 JSON을 깨뜨린 응답 → 안내 박스 + 정적 영수증 폴백 유지(콘솔 오류 0)
+  - 인라인 JSON을 깨뜨린 응답 → `#load-error` 오류 안내 + **다시 시도**(재시도 횟수 안내) + 정적 영수증 폴백 유지(콘솔 오류 0)
+  - **첫 화면 빠른 계산**: 기본값(3년·월 300장·주 2일), 조건 칩 클릭 즉시 재계산·링크 쿼리, 슬라이더 즉시 계산
+  - **저장·재방문**: 이 조건 저장하기/내 비교 목록 저장 → 저장된 비교 3개·미리보기·지난 방문 대비 “변동 없음”, 재방문 시 같은 주차 안내, 새 주차면 변동 목록, 삭제
+  - **주간 변동**: 랜딩 카드 3장·변동판 3개 카테고리·상세 스트립(바로잰 Fit 14→7 ▲7)·모델 행 배지 4개
+  - **실행 CTA**: 공식 판매가 링크(검증 출처 도메인)·꾸러미/AI 1위 링크, 영수증 텍스트 복사(“복사됨!” + 클립보드 내용), 현재 조건 링크 공유, 체크리스트 저장·복원, 조건 변경 시 CTA 즉시 갱신(콘택트렌즈 주 1일 → 아큐브 오아시스, 프린터 300장 → ₩225,477)
+  - **방어**: 모델 이름 필터 → 1개 / 빈 결과시 초기화 버튼·복원, `localStorage` 차단 환경 안내·계산 정상, 로딩 스켈레톤 표시·숨김
   - 5개 페이지 title 고유, meta description·canonical·OG·twitter 카드·JSON-LD, 내부 링크·OG 파일 존재
 - `build.py`: 비밀값 검사 **누출 0건**
 - `fetch_genrank.py` 실제 호출 검증(2026-12-30 12:45 KST): GenRank API v2로 7개 파일 갱신 성공 — `categories` 657개, 3개 카테고리 `rankings`(50위)·`history`(11/11/10주) 갱신, 기존 상위 15위 순위·점수 동일 확인, `verify.py` 오류 0·경고 0
@@ -143,8 +161,8 @@ python3 _qa/qa_check.py     # 결과: 171/171 통과, 실패 0
 `_qa/` 파일:
 
 - 기본 화면: `{index,cgm,printer,contacts,method}-{mobile-390x844,desktop-1280x800}.png`, `*-full.png`
-- 조작 상태: `state-cgm-desktop-bundle.png`, `state-cgm-desktop-invalid-param.png`, `state-cgm-desktop-data-fallback.png`, `state-cgm-desktop-details-open.png`, `state-cgm-mobile-bundle.png`, `state-printer-desktop-300p.png`, `state-printer-mobile-conservative.png`, `state-contacts-desktop-day2.png`, `state-contacts-desktop-90p.png`, `state-contacts-mobile-day1.png`
-- 스크립트·요약: `qa_check.py`, `REPORT.md`
+- 조작 상태: `state-cgm-desktop-bundle.png`, `state-cgm-desktop-invalid-param.png`, `state-cgm-desktop-data-fallback.png`, `state-cgm-desktop-details-open.png`, `state-cgm-mobile-bundle.png`, `state-printer-desktop-300p.png`, `state-printer-mobile-conservative.png`, `state-contacts-desktop-day2.png`, `state-contacts-desktop-90p.png`, `state-contacts-mobile-day1.png`, `state-home-desktop-saved.png`, `state-cgm-desktop-cta.png`, `state-cgm-desktop-empty-filter.png`, `state-cgm-desktop-loading.png`, `v3-*.png`(3차 보강 요소별 캡처)
+- 스크립트·요약: `qa_check.py`, `REPORT.md`, `qa_output.txt`
 
 ---
 
@@ -187,6 +205,8 @@ python3 _qa/qa_check.py     # 결과: 171/171 통과, 실패 0
 
 Pages (`index.html`, `cgm/`, `printer/`, `contacts/`, `method/`) are pre-rendered with `build.py`; all core tables, numbers and source links are present in the initial HTML without JavaScript. Interactive sliders/toggles recompute TCO client-side from an inline JSON snapshot. Unverified costs are never entered as zero — they are marked “별도·미확인 (separate / unverified)” — e.g. the calibration meter and test strips for Barozen Fit. Every page cites “출처: GenRank.com (한국 인덱스 · 2026-12-27 주차)” at the top and bottom. GenRank API v2 is called by `fetch_genrank.py` (`urllib.request`, `Authorization: Bearer $GENRANK_API_KEY` from the environment / GitHub secret); `python3 build.py --refresh` re-fetches the snapshots and rebuilds; `ci/refresh-data.yml` is the GitHub Actions workflow template (copy it to `.github/workflows/refresh-data.yml` to run every Monday 06:00 KST). No API key is contained in this repository; the API key prefix and value are scanned by `build.py` on every build.
 
+**3rd-round additions (2026-12-30):** a first-screen quick calculator on `/` (preset chips + sliders compute the true-cost No.1, the gap vs. the AI No.1 and deep-link to that exact condition), saved comparisons in `localStorage` (“저장한 내 조건으로 바로 보기”, change-since-last-visit status), weekly movement badges derived from the API's `previous_rank` and `history` (weekly change panel, per-card line, per-model badges), action CTAs right below each result (re-check official price/consumables, copy receipt text, share current-condition link, 30-second pre-purchase checklist persisted locally), loading skeleton / error retry / empty-filter reset / storage-blocked notices, and API-derived baselines in `data/genrank_derived.json` (AI No.1 selected by `rank == 1`, same-budget gap vs. AI No.1, weekly deltas) verified by `verify.py`.
+
 Reproduce: `python3 build.py && python3 verify.py` (or `python3 build.py --refresh` with `GENRANK_API_KEY` set to re-fetch from GenRank API v2 first), then `python3 -m http.server 8000`. QA screenshots and automated browser checks live in `_qa/`.
 
 ---
@@ -214,6 +234,7 @@ real-cost-3y/
 │   ├── tco_calc_results.json       # 독립 재계산 검증 결과
 │   ├── rank_products-*.json        # GenRank 2026-12-27 주차 카테고리 순위 (상위 50위)
 │   ├── hist_products-*.json        # 최근 10~11주 히스토리
+│   ├── genrank_derived.json        # API 응답 파생 기준값 (ai_top · comparison · weekly_moves)
 │   └── categories_ko.json          # GenRank /categories?language=ko&limit=1000 응답
 ├── sitemap.xml, robots.txt, .nojekyll
 └── _qa/                  # QA 스크린샷(390×844 · 1280×800 · 조작 상태), qa_check.py, REPORT.md
