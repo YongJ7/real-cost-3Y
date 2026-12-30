@@ -21,7 +21,7 @@ BASE = Path(__file__).resolve().parent
 DATA = BASE / "data"
 ASSETS = BASE / "assets"
 
-SITE_URL = "https://yongj7.github.io/real-cost-3y/"
+SITE_URL = "https://yongj7.github.io/real-cost-3Y/"
 GENRANK_BASE = "https://www.genrank.com/ko-kr"
 GENRANK_CAT = GENRANK_BASE + "/c/"
 GENRANK_ENTITY = GENRANK_BASE + "/e/"
