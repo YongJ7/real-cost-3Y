@@ -1,0 +1,303 @@
+{
+  "ok": true,
+  "verified_date": "2026-12-30",
+  "horizon_days": 1095,
+  "warnings": [],
+  "results": [
+    {
+      "category": "products-health-monitors",
+      "model": "Dexcom G7",
+      "genrank_rank": 1,
+      "sensors_3y": 110,
+      "tco_3y_krw": 11000000,
+      "per_day_krw": 10045.66
+    },
+    {
+      "category": "products-health-monitors",
+      "model": "프리스타일 리브레 2",
+      "genrank_rank": 2,
+      "sensors_3y": 79,
+      "tco_3y_krw": 8255500,
+      "per_day_krw": 7539.27
+    },
+    {
+      "category": "products-health-monitors",
+      "model": "케어센스 에어",
+      "genrank_rank": 3,
+      "sensors_3y": 73,
+      "tco_3y_krw": 6205000,
+      "per_day_krw": 5666.67
+    },
+    {
+      "category": "products-health-monitors",
+      "model": "바로잰 Fit",
+      "genrank_rank": 7,
+      "sensors_3y": 73,
+      "tco_3y_krw": 6205000,
+      "per_day_krw": 5666.67
+    },
+    {
+      "category": "products-electronics-printers",
+      "model": "캐논 SELPHY CP1500",
+      "genrank_rank": 1,
+      "scenario": "photo_monthly20",
+      "tco_3y_krw": 480000
+    },
+    {
+      "category": "products-electronics-printers",
+      "model": "DCP-T730DW",
+      "genrank_rank": 2,
+      "scenario": "document_monthly100",
+      "tco_3y_krw": 299000
+    },
+    {
+      "category": "products-electronics-printers",
+      "model": "DCP-T730DW",
+      "genrank_rank": 2,
+      "scenario": "document_monthly300",
+      "tco_3y_krw": 340760
+    },
+    {
+      "category": "products-electronics-printers",
+      "model": "브라더 DCP-T536DW",
+      "genrank_rank": 3,
+      "scenario": "document_monthly100",
+      "tco_3y_krw": 249000
+    },
+    {
+      "category": "products-electronics-printers",
+      "model": "브라더 DCP-T536DW",
+      "genrank_rank": 3,
+      "scenario": "document_monthly300",
+      "tco_3y_krw": 296040
+    },
+    {
+      "category": "products-electronics-printers",
+      "model": "엡손 에코탱크 L3256",
+      "genrank_rank": 7,
+      "scenario": "document_monthly100",
+      "tco_3y_krw": 239000
+    },
+    {
+      "category": "products-electronics-printers",
+      "model": "엡손 에코탱크 L3256",
+      "genrank_rank": 7,
+      "scenario": "document_monthly300",
+      "tco_3y_krw": 274280
+    },
+    {
+      "category": "products-electronics-printers",
+      "model": "캐논 G3910",
+      "genrank_rank": 9,
+      "scenario": "document_monthly100",
+      "tco_3y_krw": 189000
+    },
+    {
+      "category": "products-electronics-printers",
+      "model": "캐논 G3910",
+      "genrank_rank": 9,
+      "scenario": "document_monthly300",
+      "tco_3y_krw": 225477
+    },
+    {
+      "category": "products-electronics-printers",
+      "model": "Samsung SL-M2030W",
+      "genrank_rank": 11,
+      "scenario": "document_monthly100",
+      "tco_3y_krw": 493700
+    },
+    {
+      "category": "products-electronics-printers",
+      "model": "Samsung SL-M2030W",
+      "genrank_rank": 11,
+      "scenario": "document_monthly300",
+      "tco_3y_krw": 1271300
+    },
+    {
+      "category": "products-health-contacts",
+      "model": "ACUVUE OASYS 1-Day with HydraLuxe",
+      "genrank_rank": 1,
+      "scenario": "daily",
+      "tco_3y_krw": 2628000
+    },
+    {
+      "category": "products-health-contacts",
+      "model": "쿠퍼비전 바이오피니티",
+      "genrank_rank": 2,
+      "scenario": "monthly",
+      "tco_3y_krw": 600000
+    },
+    {
+      "category": "products-health-contacts",
+      "model": "알콘 데일리스 토탈원",
+      "genrank_rank": 4,
+      "scenario": "daily",
+      "tco_3y_krw": 2920000
+    },
+    {
+      "category": "products-health-contacts",
+      "model": "바슈롬 울트라 한달용",
+      "genrank_rank": 8,
+      "scenario": "monthly",
+      "tco_3y_krw": 576000
+    },
+    {
+      "category": "products-health-contacts",
+      "model": "아큐브 비타",
+      "genrank_rank": 10,
+      "scenario": "monthly",
+      "tco_3y_krw": 564000
+    }
+  ],
+  "ranks": {
+    "cgm_3y_tco": [
+      {
+        "category": "products-health-monitors",
+        "model": "케어센스 에어",
+        "genrank_rank": 3,
+        "sensors_3y": 73,
+        "tco_3y_krw": 6205000,
+        "per_day_krw": 5666.67
+      },
+      {
+        "category": "products-health-monitors",
+        "model": "바로잰 Fit",
+        "genrank_rank": 7,
+        "sensors_3y": 73,
+        "tco_3y_krw": 6205000,
+        "per_day_krw": 5666.67
+      },
+      {
+        "category": "products-health-monitors",
+        "model": "프리스타일 리브레 2",
+        "genrank_rank": 2,
+        "sensors_3y": 79,
+        "tco_3y_krw": 8255500,
+        "per_day_krw": 7539.27
+      },
+      {
+        "category": "products-health-monitors",
+        "model": "Dexcom G7",
+        "genrank_rank": 1,
+        "sensors_3y": 110,
+        "tco_3y_krw": 11000000,
+        "per_day_krw": 10045.66
+      }
+    ],
+    "printer_document_monthly100": [
+      {
+        "category": "products-electronics-printers",
+        "model": "캐논 G3910",
+        "genrank_rank": 9,
+        "scenario": "document_monthly100",
+        "tco_3y_krw": 189000
+      },
+      {
+        "category": "products-electronics-printers",
+        "model": "엡손 에코탱크 L3256",
+        "genrank_rank": 7,
+        "scenario": "document_monthly100",
+        "tco_3y_krw": 239000
+      },
+      {
+        "category": "products-electronics-printers",
+        "model": "브라더 DCP-T536DW",
+        "genrank_rank": 3,
+        "scenario": "document_monthly100",
+        "tco_3y_krw": 249000
+      },
+      {
+        "category": "products-electronics-printers",
+        "model": "DCP-T730DW",
+        "genrank_rank": 2,
+        "scenario": "document_monthly100",
+        "tco_3y_krw": 299000
+      },
+      {
+        "category": "products-electronics-printers",
+        "model": "Samsung SL-M2030W",
+        "genrank_rank": 11,
+        "scenario": "document_monthly100",
+        "tco_3y_krw": 493700
+      }
+    ],
+    "printer_document_monthly300": [
+      {
+        "category": "products-electronics-printers",
+        "model": "캐논 G3910",
+        "genrank_rank": 9,
+        "scenario": "document_monthly300",
+        "tco_3y_krw": 225477
+      },
+      {
+        "category": "products-electronics-printers",
+        "model": "엡손 에코탱크 L3256",
+        "genrank_rank": 7,
+        "scenario": "document_monthly300",
+        "tco_3y_krw": 274280
+      },
+      {
+        "category": "products-electronics-printers",
+        "model": "브라더 DCP-T536DW",
+        "genrank_rank": 3,
+        "scenario": "document_monthly300",
+        "tco_3y_krw": 296040
+      },
+      {
+        "category": "products-electronics-printers",
+        "model": "DCP-T730DW",
+        "genrank_rank": 2,
+        "scenario": "document_monthly300",
+        "tco_3y_krw": 340760
+      },
+      {
+        "category": "products-electronics-printers",
+        "model": "Samsung SL-M2030W",
+        "genrank_rank": 11,
+        "scenario": "document_monthly300",
+        "tco_3y_krw": 1271300
+      }
+    ],
+    "contacts_3y_tco": [
+      {
+        "category": "products-health-contacts",
+        "model": "아큐브 비타",
+        "genrank_rank": 10,
+        "scenario": "monthly",
+        "tco_3y_krw": 564000
+      },
+      {
+        "category": "products-health-contacts",
+        "model": "바슈롬 울트라 한달용",
+        "genrank_rank": 8,
+        "scenario": "monthly",
+        "tco_3y_krw": 576000
+      },
+      {
+        "category": "products-health-contacts",
+        "model": "쿠퍼비전 바이오피니티",
+        "genrank_rank": 2,
+        "scenario": "monthly",
+        "tco_3y_krw": 600000
+      },
+      {
+        "category": "products-health-contacts",
+        "model": "ACUVUE OASYS 1-Day with HydraLuxe",
+        "genrank_rank": 1,
+        "scenario": "daily",
+        "tco_3y_krw": 2628000
+      },
+      {
+        "category": "products-health-contacts",
+        "model": "알콘 데일리스 토탈원",
+        "genrank_rank": 4,
+        "scenario": "daily",
+        "tco_3y_krw": 2920000
+      }
+    ]
+  },
+  "insurance_benchmark_3y_krw": {
+    "type1_all_others": 10950000,
+    "type1_under19": 12045000
+  }
+}

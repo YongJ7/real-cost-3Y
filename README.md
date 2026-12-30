@@ -1,0 +1,202 @@
+# 고른 뒤 3년: 진짜 유지비 1위
+
+> **AI가 1위로 추천해 준 제품, 3년 내내 내 지갑에서도 진짜 1위일까?**
+
+GenRank.com 개발·영상 공모전 2027(개발 트랙) 출품작입니다. GenRank.com의 **AI 추천 순위(한국 인덱스 · 2026-12-27 주차)** 에 공식 판매처·제조사 페이지에서 직접 확인한 **판매가·교체 주기·소모품 비용(2026-12-30 확인)** 을 결합해, 3년 총비용(TCO)이 뒤집히는 순간을 **종이 영수증** 스타일로 보여 주는 정적 웹앱입니다.
+
+- 배포 예정 주소: `https://yongj7.github.io/real-cost-3y/`
+- 데이터 기준일: **2026-12-30** (GenRank 한국 인덱스 2026-12-27 주차, 방법론 v7.3)
+- 공식 출처: **50건** (모두 URL·확인일·근거 문구 기록)
+- 계산 범위: **3개 카테고리 · 15개 모델** — 연속혈당측정기(CGM) 4 · 프린터 6(문서 5 + 사진 1) · 콘택트렌즈 5
+- **API 키는 저장소 어디에도 없습니다.** 로컬 수집 단계에서 받은 API 응답 스냅샷(JSON)만 `data/`에 커밋했습니다.
+
+---
+
+## 1. 페이지 구조
+
+| URL | 파일 | 내용 |
+| --- | --- | --- |
+| `/` | `index.html` | 메인 랜딩 — 순위가 뒤집힌 **하이라이트 영수증 3장**, 3개 카테고리 진입, 계산 방법·원칙 요약 |
+| `/cgm/` | `cgm/index.html` | **연속혈당측정기(CGM) 3년 영수증** — 꾸러미 할인 토글, 기간 1/2/3년 슬라이더, 1형 당뇨 요양비 기준금액(10,000원/일·11,000원/일) 참고 표, **바로잰 Fit 보정비 별도·미포함 경고**, 모델별 공식 출처·교체 주기·계산식 펼침, 최근 11주 순위 스파크라인 |
+| `/printer/` | `printer/index.html` | **프린터 3년 영수증** — 월 출력량 슬라이더(50~500장) + 프리셋(100/300장), 동봉 잉크(토너) 포함/제외 보수적 계산 토글, **캐논 SELPHY CP1500 사진 월 20장 별도 영수증**, 본체·소모품 공식 출처·ISO 출력매수·계산식 펼침 |
+| `/contacts/` | `contacts/index.html` | **콘택트렌즈 3년 영수증** — 주 착용일수(1~7일) 슬라이더 + 기간(1/2/3년), **손익분기 역전 배너**, 한달용 관리액 포함/제외 토글(1병=1개월 가정 명시), 알콘 토탈원 90P 대용량 옵션, 공식 출처·가격 기준 |
+| `/method/` | `method/index.html` | 계산식 4종, **출처 50건 전체 목록**, 미확인·제외 항목, 검증·재현 방법, 한계·면책, AI 도구 사용 범위 |
+
+모든 페이지는 **JavaScript 실행 전 첫 HTML 안에 본문·핵심 표·숫자·출처 링크**가 들어 있는 정적 HTML입니다(`build.py`가 생성). JS가 하는 일은 조건(기간·출력량·착용일수·토글)이 바뀔 때 숫자와 순위를 다시 계산하고 현재 조건을 URL 쿼리로 복사하는 것뿐입니다.
+
+- 페이지별 고유 `<title>`, `<meta name="description">`, `<link rel="canonical">`, `og:title`, `og:description`, `og:image`(1200×630), `og:url`, `twitter:card`, JSON-LD 포함
+- 모든 페이지 상단·하단에 `출처: GenRank.com (한국 인덱스 · 2026-12-27 주차)` + 카테고리 GenRank 링크(`https://www.genrank.com/ko-kr/c/{key}`)
+- `영수증 공유하기` 버튼: 현재 슬라이더/토글 상태를 URL 쿼리로 반영(`history.replaceState`)하고 링크를 클립보드에 복사
+- JS 데이터 로드 실패·지원하지 않는 쿼리 값일 때 친절한 영수증 안내 박스 표시 + **정적 기본 영수증 폴백 유지**
+- JavaScript 꺼짐(`<noscript>`) 안내, 모바일 390×844·데스크톱 1280×800 모두 가로 넘침 없음
+
+### 주요 역전 결과 (기본 조건 · 3년)
+
+| 카테고리 | AI 추천 최상위 모델 | 3년 총비용 | 진짜 유지비 1위 | 3년 총비용 | 차이 |
+| --- | --- | --- | --- | --- | --- |
+| 연속혈당측정기(CGM) | 덱스콤 G7 (AI #1) | ₩11,000,000 | 케어센스 에어 (AI #3) | ₩6,205,000 | +₩4,795,000 |
+| 프린터 — 문서(월 100장) | 브라더 DCP-T730DW (AI #2) | ₩299,000 | 캐논 PIXMA G3910 (AI #9) | ₩189,000 | +₩110,000 |
+| 프린터 — 사진(월 20장) | 캐논 SELPHY CP1500 (AI #1) | ₩480,000 | *(단일 모델 · 별도 영수증)* | — | — |
+| 콘택트렌즈(매일 착용) | 아큐브 오아시스 1-Day (AI #1) | ₩2,628,000 | 아큐브 비타 (AI #10) | ₩564,000 | +₩2,064,000 |
+
+- 프린터: AI 1위 캐논 SELPHY CP1500은 **포토프린터**라 문서 비교에서 제외하고 사진 시나리오(월 20장)로 별도 영수증을 분리했습니다.
+- 콘택트렌즈: **손익분기 주 1.5일** — 주 2일 이상 착용하면 한달용이, 주 1일이면 AI 1위 원데이가 더 저렴합니다.
+- CGM: **바로잰 Fit(한독)** 은 보정용 혈당측정기·혈당검사지 비용이 공식 출처로 확인되지 않아(null) 3년 TCO에 넣지 않았고, 화면 곳곳에 `별도·미확인` 배지로 표시합니다(0원 아님).
+- CGM 요양비 기준금액(1형 성인 ₩10,000/일 · 19세 미만 ₩11,000/일)은 참고로만 표시하며 3년 TCO(비급여 공식 판매가 기준)에서 차감하지 않았습니다.
+
+---
+
+## 2. 데이터와 출처
+
+- `data/tco_verified_sources.json` — 공식 출처 **50건**(`sources`), 카테고리·모델별 가격/교체 주기/계산값, 요양비 참고, 계산 규칙. 수집·확인일 `2026-12-30`, 통화 KRW, 부가세 포함, 배송비·쿠폰 미반영.
+- `data/tco_calc_results.json` — 독립 재계산 검증 결과(`ok: true`, 경고 0건). 
+- `data/rank_products-{key}.json` — GenRank API v2 **2026-12-27 주차** 한국 인덱스 카테고리 순위(상위 15위, 이전 주차 순위·점수 포함).
+- `data/hist_products-{key}.json` — 최근 10~11주 순위 히스토리(스파크라인용).
+
+대상 카테고리 key:
+
+- `products-health-monitors` — 가정용 건강 측정기기 → 연속혈당측정기(CGM) 4종
+- `products-electronics-printers` — 프린터 및 스캐너 → 문서 프린터 5종 + 포토프린터 1종
+- `products-health-contacts` — 콘택트렌즈 → 5종
+
+GenRank 페이지 링크:
+
+- 한국 인덱스: <https://www.genrank.com/ko-kr>
+- 카테고리: `https://www.genrank.com/ko-kr/c/products-health-monitors` · `https://www.genrank.com/ko-kr/c/products-electronics-printers` · `https://www.genrank.com/ko-kr/c/products-health-contacts`
+
+### 사용한 GenRank API v2 경로
+
+Base URL: `https://www.genrank.com/api/v2` · 인증: `Authorization: Bearer $GENRANK_API_KEY` (키는 **저장소 밖** 금고/환경변수에만 보관)
+
+| 용도 | 경로 |
+| --- | --- |
+| 카테고리 트리 탐색(수집 단계) | `GET /categories?language=ko` |
+| 2026-12-27 주차 카테고리 순위 | `GET /categories/{key}/rankings?language=ko` |
+| 최근 10~11주 순위 히스토리 | `GET /categories/{key}/history?language=ko&weeks=11&top=15` |
+
+```bash
+# 예시 — 키 값은 환경변수에서만 읽고, 어떤 파일에도 쓰지 않습니다
+curl -H "Authorization: Bearer $GENRANK_API_KEY" \
+  "https://www.genrank.com/api/v2/categories/products-health-monitors/rankings?language=ko"
+curl -H "Authorization: Bearer $GENRANK_API_KEY" \
+  "https://www.genrank.com/api/v2/categories/products-health-monitors/history?language=ko&weeks=11&top=15"
+```
+
+> 주의: 이 저장소의 HTML/JS/JSON/빌드 스크립트 어디에도 API 키는 포함되어 있지 않습니다. `build.py`는 빌드 마지막에 키 접두사 패턴이 저장소에 없는지 자동 검사합니다. 사이트는 런타임에 GenRank API를 호출하지 않고 `data/` 스냅샷만 사용합니다.
+
+---
+
+## 3. 로컬 실행 · 빌드 · 검증
+
+```bash
+# 1) 빌드 (정적 HTML·sitemap·robots·폰트 서브셋 생성, 비밀값 검사 포함)
+python3 build.py
+
+# 2) OG 이미지(1200×630) 재생성 — Pillow + Noto CJK KR 필요
+python3 make_og.py
+
+# 3) 독립 재계산 검증 (오류 0·경고 0 확인)
+python3 verify.py
+
+# 4) 로컬 미리보기
+python3 -m http.server 8000
+# → http://localhost:8000/
+```
+
+- `build.py`: `data/`의 JSON만 읽어 `index.html`, `cgm/index.html`, `printer/index.html`, `contacts/index.html`, `method/index.html`, `sitemap.xml`, `robots.txt`, `.nojekyll`을 생성하고, 쓴 글자만 모아 `assets/fonts/*.woff2`(Noto Serif/Sans/Mono CJK KR, OFL)를 서브셋합니다.
+- `verify.py`: `data/tco_verified_sources.json`을 독립적으로 다시 계산해 저장된 calc 값·`tco_calc_results.json`(20행)·순위표 4개·GenRank 순위 파일(id·name·slug·score)·출처 50건의 URL·확인일·근거를 대조합니다.
+- 폰트 폴더가 다른 환경에서는 `RC_FONT_DIR=/path/to/fonts python3 build.py` (Serif/Sans/Mono CJK KR `.ttf` 3종과 `OFL.txt` 포함)로 지정하세요. 폰트가 없으면 서브셋을 건너뛰고 시스템 폰트로 폴백합니다.
+- `_qa/qa_check.py`: 로컬 HTTP 서버를 띄워 Playwright(Chromium headless)로 390×844·1280×800 스크린샷과 상호작용을 검증합니다(171개 체크). 실행에는 `playwright` 패키지와 Chromium이 필요합니다.
+
+```bash
+python3 _qa/qa_check.py     # 결과: 171/171 통과, 실패 0
+```
+
+### 검증 요약 (2026-12-30)
+
+- `verify.py`: **오류 0건 / 경고 0건** — 계산값 20개 재계산, 순위표 4개, 출처 50건 대조
+- `_qa/qa_check.py`: **171개 체크 전부 통과** — 콘솔 오류 0, 실패 요청 0, 가로 넘침 0
+  - CGM·프린터·콘택트렌즈 슬라이더·프리셋·토글 조작 시 TCO·순위·계산식·판정 문구가 실제로 재계산되는지
+  - 바로잰 Fit의 `별도·미확인` 배지가 모든 상태에서 유지되는지
+  - `영수증 공유하기` → URL 쿼리 반영·클립보드 복사·재방문 시 상태 복원
+  - 잘못된 쿼리(`?y=9`, `?m=999` 등) → 안내 박스 + 기본값 폴백
+  - 인라인 JSON을 깨뜨린 응답 → 안내 박스 + 정적 영수증 폴백 유지(콘솔 오류 0)
+  - 5개 페이지 title 고유, meta description·canonical·OG·twitter 카드·JSON-LD, 내부 링크·OG 파일 존재
+- `build.py`: 비밀값 검사 **누출 0건**
+- 스크린샷·QA 결과: `_qa/` (아래 목록)
+
+`_qa/` 파일:
+
+- 기본 화면: `{index,cgm,printer,contacts,method}-{mobile-390x844,desktop-1280x800}.png`, `*-full.png`
+- 조작 상태: `state-cgm-desktop-bundle.png`, `state-cgm-desktop-invalid-param.png`, `state-cgm-desktop-data-fallback.png`, `state-cgm-desktop-details-open.png`, `state-cgm-mobile-bundle.png`, `state-printer-desktop-300p.png`, `state-printer-mobile-conservative.png`, `state-contacts-desktop-day2.png`, `state-contacts-desktop-90p.png`, `state-contacts-mobile-day1.png`
+- 스크립트·요약: `qa_check.py`, `REPORT.md`
+
+---
+
+## 4. 디자인 원칙
+
+- **종이 영수증 / 청구서 컨셉**: 미색 열전사 용지(`#FAF8F2`·`#F4EFE3`), 진한 먹색 잉크(`#1C1B18`), 빨간 도장·강조(`#B42318`), 위아래 톱니 절취선, 점선 구분선, tabular-nums 모노스페이스 숫자, 바코드, 에디토리얼 세리프 제목.
+- 금지 요소(보라·파랑 그라데이션, 이모지 아이콘, 색 띠 카드, 유리 상자, 흔한 AI 대시보드/카드 격자)를 쓰지 않았습니다.
+- AI 서비스별 추천 비교·챗봇·검색창 없음. 추적 스크립트·쿠키·외부 광고 없음(외부 요청은 앱 내부 CSS/JS/폰트뿐).
+- 접근성: 건너뛰기 링크, 의미 있는 제목 구조, `<label>` 연결, 키보드 포커스 링, 44px 이상 터치 영역, `aria-live` 판정 문구, 본문 대비 4.5:1 이상.
+
+---
+
+## 5. AI 도구 사용 범위 (투명 기재)
+
+- **데이터 수집**: GenRank API v2는 로컬 서버 측 스크립트로만 호출했고(키는 저장소 밖 보관), 응답 스냅샷만 `data/`에 저장했습니다. 가격·교체 주기·출력매수는 2026-12-30에 공식 판매처·제조사 페이지를 직접 열어 기록했으며, AI가 가격을 추정해 넣은 값은 없습니다.
+- **제작**: 정적 생성 스크립트(`build.py`), 인터랙티브 스크립트(`assets/site.js`), 스타일(`assets/site.css`), 문구 초안은 AI 어시스턴트의 도움으로 작성했습니다. 화면의 모든 숫자는 `data/`의 JSON에서만 생성됩니다.
+- **검증**: 별도 재계산 스크립트(`verify.py`)와 헤드리스 브라우저 QA(`_qa/qa_check.py`)로 숫자·동작을 대조했습니다.
+
+---
+
+## 6. 한계와 면책
+
+- **GenRank.com 순위는 AI 서비스가 추천·언급한 정도를 집계한 지수이며 제품의 품질·판매량·안전성 순위가 아닙니다.**
+- 가격은 2026-12-30 확인 시점의 공개 판매가이며 변동될 수 있습니다. 배송비·쿠폰·카드 할인·이벤트 증정은 반영하지 않았습니다.
+- 3년 총비용은 명시된 가정(사용 기간·월 출력량·주 착용일수·관리액 포함 여부·꾸러미 적용 등) 아래의 계산값입니다.
+- 확인하지 못한 비용은 0원으로 처리하지 않고 `별도·미확인`으로 표시했습니다. 전체 목록은 `/method/`의 “미확인·제외 항목” 표에 있습니다.
+  - 대표 사례: 바로잰 Fit 보정용 혈당측정기·검사지(미확인, null), 요양비 지급률(미반영), 프린터 자동 노즐 청소 잉크(제외), 캐논 G3910 동봉 잉크 정량 여부(보수적 대안 병기), 콘택트렌즈 관리액 1병=1개월(계산 가정, 제조사 문구 미확인), 프린터·콘택트렌즈 일부 가격의 판매점 기준 등.
+- 의료기기·의약품 관련 내용은 정보 제공 목적이며 의사·약사·안경사 등 전문가의 진단·처방을 대신하지 않습니다.
+- 이 사이트는 GenRank.com과 별개로 제작된 공모전 출품작이며 GenRank.com의 공식 입장이 아닙니다. GenRank.com 데이터 인용 시 “출처: GenRank.com”을 표기합니다.
+
+---
+
+## 7. English summary
+
+**“Three Years After You Pick: The Real Cost-of-Ownership No.1”** is a static web app entry for the GenRank.com Developer Contest 2027. It takes GenRank.com's Korean AI-recommendation rankings (week of 2026-12-27, methodology v7.3) and cross-checks them against 50 official prices, replacement cycles and consumable costs verified on 2026-12-30. The result is a set of thermal-paper-style “receipts” that show where the AI's No.1 flips once three-year total cost of ownership (TCO) is counted:
+
+- **CGM (continuous glucose monitors):** Dexcom G7 (AI #1) — ₩11,000,000 vs. CareSens Air (AI #3) — ₩6,205,000.
+- **Printers (100 pages/month, documents):** Brother DCP-T730DW (AI #2) — ₩299,000 vs. Canon PIXMA G3910 (AI #9) — ₩189,000. Canon SELPHY CP1500 (AI #1) is a photo printer and is shown separately (20 photos/month — ₩480,000).
+- **Contact lenses (daily wear):** ACUVUE OASYS 1-Day (AI #1) — ₩2,628,000 vs. ACUVUE Vita monthly (AI #10) — ₩564,000. Break-even: ≥ 2 days/week; crossover at 1.5 days/week.
+
+Pages (`index.html`, `cgm/`, `printer/`, `contacts/`, `method/`) are pre-rendered with `build.py`; all core tables, numbers and source links are present in the initial HTML without JavaScript. Interactive sliders/toggles recompute TCO client-side from an inline JSON snapshot. Unverified costs are never entered as zero — they are marked “별도·미확인 (separate / unverified)” — e.g. the calibration meter and test strips for Barozen Fit. Every page cites “출처: GenRank.com (한국 인덱스 · 2026-12-27 주차)” at the top and bottom. No API key is contained in this repository; the API key prefix is scanned by `build.py` on every build.
+
+Reproduce: `python3 build.py && python3 verify.py`, then `python3 -m http.server 8000`. QA screenshots and automated browser checks live in `_qa/`.
+
+---
+
+## 8. 디렉터리
+
+```text
+real-cost-3y/
+├── index.html            # 메인 랜딩 (하이라이트 영수증 3장 + 카테고리 진입 + 방법론 요약)
+├── cgm/index.html        # 연속혈당측정기(CGM) 3년 영수증
+├── printer/index.html    # 프린터 3년 영수증 (+ SELPHY 사진 별도 영수증)
+├── contacts/index.html   # 콘택트렌즈 3년 영수증
+├── method/index.html     # 계산식·출처 50건·한계·면책·AI 도구 사용 범위
+├── build.py              # 정적 생성 스크립트 (데이터 → HTML·sitemap·폰트 서브셋·비밀값 검사)
+├── verify.py             # 독립 재계산 검증 스크립트
+├── make_og.py            # OG 이미지(1200×630) 생성 (Pillow + Noto CJK KR)
+├── assets/
+│   ├── site.css, site.js, favicon.svg
+│   ├── og-image.png, og-cgm.png, og-printer.png, og-contacts.png
+│   └── fonts/noto-{serif,sans,mono}-sub.woff2, OFL.txt
+├── data/                 # API 키 없는 정적 JSON 스냅샷
+│   ├── tco_verified_sources.json   # 공식 출처 50건 + 가격·주기·계산 규칙 (2026-12-30)
+│   ├── tco_calc_results.json       # 독립 재계산 검증 결과
+│   ├── rank_products-*.json        # GenRank 2026-12-27 주차 카테고리 순위
+│   └── hist_products-*.json        # 최근 10~11주 히스토리
+├── sitemap.xml, robots.txt, .nojekyll
+└── _qa/                  # QA 스크린샷(390×844 · 1280×800 · 조작 상태), qa_check.py, REPORT.md
+```

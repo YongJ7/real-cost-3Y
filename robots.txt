@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://yongj7.github.io/real-cost-3y/sitemap.xml

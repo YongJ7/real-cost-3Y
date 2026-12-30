@@ -1,0 +1,7 @@
+# QA screenshots / reports (not for public deploy)
+_qa/
+
+# Python / OS noise
+__pycache__/
+*.pyc
+.DS_Store

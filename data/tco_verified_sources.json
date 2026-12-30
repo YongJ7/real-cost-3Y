@@ -1,0 +1,1032 @@
+{
+  "meta": {
+    "title": "「고른 뒤 3년: 진짜 유지비 1위」 — 공식 출처 기반 3년 총비용(TCO) 데이터셋 (3개 카테고리)",
+    "collected_date": "2026-12-30",
+    "currency": "KRW",
+    "price_includes_vat": true,
+    "price_includes_shipping": false,
+    "genrank_week_start": "2026-12-27",
+    "genrank_methodology_version": "7.3",
+    "genrank_rank_files": [
+      "work/genrank/rank_products-health-monitors.json",
+      "work/genrank/rank_products-electronics-printers.json",
+      "work/genrank/rank_products-health-contacts.json"
+    ],
+    "horizon": {
+      "years": 3,
+      "days": 1095,
+      "months": 36
+    },
+    "rules": [
+      "가격·교체 주기·출력 매수는 모두 2026-12-30에 실제 열람한 페이지에서 확인한 값만 기록했다. 출처 없는 추정가는 넣지 않았다.",
+      "확인하지 못한 비용은 0원으로 처리하지 않고 null과 미확인 사유를 남겼다.",
+      "가격 기준(정가/판매가/최저가/안경원 공개 참여가)을 source.evidence와 price.basis에 명시했다.",
+      "일시불(본체/센서 구입)과 구독료는 섞지 않았고, 중복 포함된 서비스 비용은 계산하지 않았다.",
+      "배송비·쿠폰·카드 할인·이벤트 증정은 3년 TCO에 반영하지 않았다(가격은 표시 판매가 기준)."
+    ]
+  },
+
+  "sources": {
+    "s_dexcom_price": {
+      "label": "덱스콤 G7 공식 판매처 — [본품] 덱스콤 G7 1개 (10일)",
+      "url": "https://cgmmall.com/product/%EB%B3%B8%ED%92%88-%EB%8D%B1%EC%8A%A4%EC%BD%A4-g7-1%EA%B0%9C-10%EC%9D%BC/43/",
+      "kind": "official_retailer",
+      "verified_date": "2026-12-30",
+      "evidence": "판매가 100,000원 / 상품명 '[본품] 덱스콤 G7 1개 (10일)' / 배송비 무료 / 판매처: 카카오헬스케어(덱스콤 G7 공식 판매처)"
+    },
+    "s_dexcom_price_huons": {
+      "label": "덱스콤 공식몰(휴온스) — G7 센서 (DMS0722000018), 1ea",
+      "url": "https://www.cgms.co.kr/goods/goods_view.php?goodsNo=1000000178",
+      "kind": "official_mall",
+      "verified_date": "2026-12-30",
+      "evidence": "정가 129,000원(22% 할인) / 판매가격 100,000원 / '덱스콤 G7 센서(개당 10일 사용)' / 판매원 (주)휴온스"
+    },
+    "s_dexcom_bulk": {
+      "label": "덱스콤 G7 공식 판매처(cgmmall.com) 메인",
+      "url": "https://www.cgmmall.com/",
+      "kind": "official_retailer",
+      "verified_date": "2026-12-30",
+      "evidence": "[본품] 덱스콤 G7 3개 (30일) 300,000원 / 10개 (100일) 1,000,000원 / 1개(10일) 100,000원 / 스타터 2+1 180,000원"
+    },
+    "s_dexcom_wear": {
+      "label": "Dexcom G7 공식 제품 페이지(한국어)",
+      "url": "https://www.dexcom.com/ko-KR/dexcom-g7-cgm-system",
+      "kind": "manufacturer",
+      "verified_date": "2026-12-30",
+      "evidence": "'G7은 30분만에 센서 가동 준비가 완료', '센서 사용 10일 후 추가 12시간의 센서 유예기간', 'G7 구성요소: 일체형 센서와 트랜스미터'"
+    },
+    "s_libre_price_list": {
+      "label": "프리스타일 리브레 2 공식 온라인몰(아델라) — 리브레2 센서 제품 구매하기",
+      "url": "https://www.freestylelibre.co.kr/goods/goods_list.php?cateCd=001",
+      "kind": "official_mall",
+      "verified_date": "2026-12-30",
+      "evidence": "리브레 2 싱글 패키지 (1개) 104,500원 / 스타트 패키지(2개) 200,000원(정가 209,000원) / 스마트 패키지(7개) 646,800원(정가 731,500원)"
+    },
+    "s_libre_single": {
+      "label": "프리스타일 리브레 2 공식 온라인몰 — 리브레 2 싱글 패키지(1개)",
+      "url": "https://www.freestylelibre.co.kr/goods/goods_view.php?goodsNo=1000000067",
+      "kind": "official_mall",
+      "verified_date": "2026-12-30",
+      "evidence": "리브레 2 싱글 패키지 (1개) 104,500원 / 무료배송"
+    },
+    "s_libre_home": {
+      "label": "프리스타일 리브레 2 공식 사이트(애보트)",
+      "url": "https://www.freestylelibre.co.kr/",
+      "kind": "manufacturer",
+      "verified_date": "2026-12-30",
+      "evidence": "'각 센서는 최대 14일 동안 사용이 가능합니다.' / 시스템 구성: 프리스타일 리브레 센서2 · 리브레링크 앱 · 리브레뷰"
+    },
+    "s_libre_benefit": {
+      "label": "프리스타일 리브레 2 공식몰 — 요양비 대리청구 서비스 구매페이지",
+      "url": "https://freestylelibre.co.kr/goods/goods_list.php?cateCd=002",
+      "kind": "official_mall",
+      "verified_date": "2026-12-30",
+      "evidence": "보건복지부고시 제2026-237호 · 2026.12.1 시행 / '기준금액(사용 일수 × 1일 10,000원)' / 리브레 2싱글 패키지(1개·14일분) 판매총액 100,000원 / 최초 처방 최대 2개·이후 최대 7개"
+    },
+    "s_caresens_price": {
+      "label": "케어센스몰(i-SENS 공식몰) — 케어센스 에어 1개 (15일용)",
+      "url": "https://caresensmall.kr/product/%EC%BC%80%EC%96%B4%EC%84%BC%EC%8A%A4-%EC%97%90%EC%96%B4-1%EA%B0%9C-15%EC%9D%BC%EC%9A%A9/32/%7B",
+      "kind": "official_mall",
+      "verified_date": "2026-12-30",
+      "evidence": "판매가 85,000원 / '케어센스 에어 1개 (15일용)' / '15일 연속 사용 가능' / 제조사 (주)아이센스 / 배송비 3,000원(30,000원 이상 무료)"
+    },
+    "s_caresens_bulk": {
+      "label": "케어센스몰(i-SENS 공식몰) — 케어센스 에어 6개 (90일용)",
+      "url": "https://caresensmall.kr/product/%EC%BC%80%EC%96%B4%EC%84%BC%EC%8A%A4-%EC%97%90%EC%96%B4-6%EA%B0%9C-90%EC%9D%BC%EC%9A%A9/35/%7B",
+      "kind": "official_mall",
+      "verified_date": "2026-12-30",
+      "evidence": "케어센스 에어 6개 (90일용) 판매가 450,000원 (취소선 510,000원)"
+    },
+    "s_caresens_spec": {
+      "label": "i-SENS 공식 제품 페이지 — 케어센스 에어",
+      "url": "https://i-sens.co.kr/products/caresens-air/",
+      "kind": "manufacturer",
+      "verified_date": "2026-12-30",
+      "evidence": "'15일 동안 5분 마다 실시간 혈당값 측정' / '센서 장착 후 15일' / '국내 개발 최초 식약처 허가 연속혈당측정기'"
+    },
+    "s_barozen_price": {
+      "label": "한독 공식몰 일상건강 — 바로잰 Fit 개인용 체내 연속혈당측정시스템 1개 (15일분)",
+      "url": "https://handok00.godomall.com/goods/goods_view.php?goodsNo=1000000838",
+      "kind": "official_mall",
+      "verified_date": "2026-12-30",
+      "evidence": "정상가 85,000원 / 판매가 85,000원 / 측정시간 15일 / 보정: 센서 안정화 직후 보정 2번, 초기 2번은 12시간 주기, 그 이후부터 24시간 주기 / 제조허가 제허23-690 / 제조사 (주)아이센스"
+    },
+    "s_barozen_2pack": {
+      "label": "한독 공식몰 일상건강 — 바로잰 Fit 2개 (1개월분)",
+      "url": "https://handok00.godomall.com/goods/goods_view.php?goodsNo=1000000839",
+      "kind": "official_mall",
+      "verified_date": "2026-12-30",
+      "evidence": "정상가 170,000원 / 판매가 170,000원 / '2개 (1개월분)' / 측정시간 15일"
+    },
+    "s_barozen_faq": {
+      "label": "바로잰 Fit 공식 홈페이지 — 자주 묻는 질문",
+      "url": "https://barozenfit.com/customer/faq",
+      "kind": "manufacturer",
+      "verified_date": "2026-12-30",
+      "evidence": "'바로잰Fit은 (주)한독이 판매하는 15일 사용 개인용 연속혈당측정기(CGM)', '센서 1개(15일분) 정가는 85,000원입니다(한독헬스케어 공식몰 일상건강 기준)', 'CGM 전극의 기준금액은 1일 10,000원', '센서는 15일마다 교체', '안정화가 끝나면 앱 안내에 따라 개인용 혈당측정기 측정값을 입력'"
+    },
+    "s_insurance_rule": {
+      "label": "요양비의 보험급여 기준 및 방법 (보건복지부고시 제2026-237호, 2026.11.20. 일부개정, 시행 2026.12.1.)",
+      "url": "https://www.law.go.kr/LSW/admRulInfoR.do?admRulSeq=2100000288522",
+      "kind": "government",
+      "verified_date": "2026-12-30",
+      "evidence": "[시행 2026. 12. 1.] [보건복지부고시 제2026-237호] 제4조: 당뇨병 소모성 재료에 '연속혈당측정용 전극' 포함 / 제7조 처방전 기간(연속혈당측정용 전극: 100일 이내, 최초 처방 30일 이내) / 별표 5·6에 지급대상자·지급기준"
+    },
+    "s_insurance_table": {
+      "label": "위 고시 별표 6 요양비 지급기준 (국가법령정보센터 파일)",
+      "url": "https://www.law.go.kr/LSW/flDownload.do?bylClsCd=200201&flNm=%5B%EB%B3%84%ED%91%9C+6%5D+%EC%9A%94%EC%96%91%EB%B9%84+%EC%A7%80%EA%B8%89%EA%B8%B0%EC%A4%80%28%EC%A0%9C8%EC%A1%B0+%EA%B4%80%EB%A0%A8%29&flSeq=163722335",
+      "kind": "government",
+      "verified_date": "2026-12-30",
+      "evidence": "'당뇨병 소모성 재료 중 연속혈당측정용 전극의 기준금액: 제품별 사용가능일수 × 일당 기준금액' — 1형 당뇨병환자 19세 미만 11,000원/일, 1형 전체 10,000원/일, 임신 중 당뇨병환자(인슐린 투여) 10,000원/일 / '연속혈당측정용 전극에 대한 요양비는 구입한 제품의 총 사용가능일수 범위 내에서 산정'"
+    },
+
+    "s_selphy_body": {
+      "label": "캐논스토어 서울역점(캐논 제품·소모품 전문 스토어) — 캐논 SELPHY CP1500 포토프린터 블랙",
+      "url": "https://canon-store.com/product/%EC%BA%90%EB%85%BC-selphy-cp1500-%ED%8F%AC%ED%86%A0%ED%94%84%EB%A6%B0%ED%84%B0-%EB%B8%94%EB%9E%99-%EC%8A%A4%EB%A7%88%ED%8A%B8%ED%8F%B0-%EC%9D%B8%EC%87%84-%EC%A6%89%EC%84%9D%EC%82%AC%EC%A7%84-%EA%B0%80%EC%A0%95%EC%9A%A9/8401/category/2245/display/1/",
+      "kind": "official_store",
+      "verified_date": "2026-12-30",
+      "evidence": "소비자가 209,000원 / 판매가 207,000원 / '캐논 정품 / 공식 보증' / 인쇄방식 염료승화"
+    },
+    "s_selphy_spec": {
+      "label": "캐논코리아 공식 제품 페이지 — SELPHY CP1500",
+      "url": "https://kr.canon/product/content/detail/EC5AE85F4CC6D0469396F00C925F0725",
+      "kind": "manufacturer",
+      "verified_date": "2026-12-30",
+      "evidence": "출시일 2022-09 / 인쇄방식 염료승화형 열전사 / 용지사이즈 기본 4 x 6 인치 전용지 / 인쇄속도 장당 약 41초(4x6 기준) / 배터리 팩 NB-CP2LI 별매"
+    },
+    "s_rp108_store": {
+      "label": "캐논스토어 서울역점 — 캐논 RP-108 셀피 인화지 세트(잉크 카트리지 포함)",
+      "url": "https://canon-store.com/product/detail.html?product_no=6783",
+      "kind": "official_store",
+      "verified_date": "2026-12-30",
+      "evidence": "소비자가 39,000원 / 판매가 39,000원 / 인화지 108매 + 컬러 잉크 카트리지 2개 / '108매 인화에 필요한 컬러 잉크가 포함' / SELPHY CP1500 호환"
+    },
+    "s_rp108_inkya": {
+      "label": "캐논공식판매(ink-ya.com) — 캐논 포토인화지 RP-108",
+      "url": "https://ink-ya.com/goods/goods_view.php?goodsNo=1000000818",
+      "kind": "official_reseller",
+      "verified_date": "2026-12-30",
+      "evidence": "정가 45,000원 / 판매가 39,000원 / RP-108(엽서사이즈 108매, 잉크 포함) / 호환 CP1300·1200·1000·910·820 / PCP-CP400(기본 동봉) 표기 (CP1500 호환은 캐논스토어 RP-108 페이지에서 확인)"
+    },
+
+    "s_t730dw_body": {
+      "label": "브라더 공식 온라인 스토어 — DCP-T730DW (잉크포함)",
+      "url": "https://brother-partner.com/product/detail.html?cate_no=191&display_group=1&product_no=312",
+      "kind": "official_mall",
+      "verified_date": "2026-12-30",
+      "evidence": "판매가 299,000원 / 정품 무한잉크젯 복합기 / 자동양면인쇄·ADF·무선네트워크"
+    },
+    "s_t730dw_spec": {
+      "label": "브라더코리아 공식 제품 페이지 — DCP-T730DW",
+      "url": "https://www.brother-korea.com/ko-kr/printers/all-printers/dcp-t730dw",
+      "kind": "manufacturer",
+      "verified_date": "2026-12-30",
+      "evidence": "'잉크 세트 포함. 최대 15,000/5,000 장 출력 (흑백 2병/컬러)' / '흑백 최대 7,500페이지, 컬러 최대 5,000페이지' / 출력량은 브라더 Test Pattern ISO/IEC 24712 기준(ISO/IEC 24711 근거 아님)"
+    },
+    "s_t536dw_body": {
+      "label": "브라더 공식 온라인 스토어 — DCP-T536DW (잉크포함)",
+      "url": "https://brother-partner.com/product/detail.html?cate_no=167&display_group=1&product_no=311",
+      "kind": "official_mall",
+      "verified_date": "2026-12-30",
+      "evidence": "판매가 249,000원 / 정품 무한잉크젯 복합기 / 자동양면인쇄·무선네트워크"
+    },
+    "s_t536dw_spec": {
+      "label": "브라더코리아 공식 제품 페이지 — DCP-T536DW",
+      "url": "https://www.brother-korea.com/ko-kr/printers/all-printers/dcp-t536dw",
+      "kind": "manufacturer",
+      "verified_date": "2026-12-30",
+      "evidence": "'잉크 세트 포함. 최대 7,500/5,000 장 출력 (흑백/컬러)' / '흑백 최대 7,500페이지, 컬러 최대 5,000페이지' / ISO/IEC 24712 브라더 자체 방식"
+    },
+    "s_brother_yield": {
+      "label": "Brother 지원 — DCP-T730DW 소모품 및 액세서리(잉크병)",
+      "url": "https://support.brother.com/g/b/colist.aspx?c=kr&cao=btl&lang=ko&pfs=1&prod=dcpt730dw_all",
+      "kind": "manufacturer",
+      "verified_date": "2026-12-30",
+      "evidence": "BTD100BK 검은색 약 7500페이지 / BTD100C 청록색 약 5000페이지 / BTD100M 자홍색 약 5000페이지 / BTD100Y 노란색 약 5000페이지 (A4/Letter)"
+    },
+    "s_brother_ink_bk": {
+      "label": "브라더 공식 온라인 스토어 — BTD100BK (블랙)",
+      "url": "https://brother-partner.com/product/btd100bk-%EB%B8%94%EB%9E%99/305/",
+      "kind": "official_mall",
+      "verified_date": "2026-12-30",
+      "evidence": "판매가 12,000원 / '약 7,500매 인쇄 지원' / DCP-T536DW·DCP-T730DW 사용 정품리필잉크 / 관련 상품 BTD100C(사이안) 판매가 12,000원"
+    },
+    "s_brother_store": {
+      "label": "브라더 공식 온라인 스토어 메인(소모품 목록)",
+      "url": "https://brother-partner.com/",
+      "kind": "official_mall",
+      "verified_date": "2026-12-30",
+      "evidence": "BTD100BK 약 7,500매 12,000원 / BTD100C 약 5,000매 12,000원 / BTD100M 약 5,000매 12,000원 / BTD100Y 약 5,000매 12,000원 / BTD100BKCL-4PK(잉크 1세트) 45,900원"
+    },
+
+    "s_epson_body": {
+      "label": "엡손 라운지(Epson Korea 공식 온라인 몰) — Epson EcoTank 복합기 L3256",
+      "url": "https://epsonlounge.co.kr/m/product.html?GfDT=amZ3UQ%3D%3D&branduid=12216721&mcode=002&scode=&search=&xcode=001",
+      "kind": "official_mall",
+      "verified_date": "2026-12-30",
+      "evidence": "기준가 239,000원 / 판매가 239,000원 / '본 제품은 기본 잉크가 동봉되어 있는 제품입니다' / 페이지 하단 Copyright © Epson Korea Co., Ltd."
+    },
+    "s_epson_spec": {
+      "label": "Epson Korea 공식 제품 페이지 — L3256",
+      "url": "https://www.epson.co.kr/L3256",
+      "kind": "manufacturer",
+      "verified_date": "2026-12-30",
+      "evidence": "'검정, 컬러 각 65ml의 잉크를 기본 제공하여 추가 구매없이 흑백 4,500장, 컬러 7,500장을 출력' / 출력매수 ISO/IEC 24712 문서 기준 / 정품잉크 00V 시리즈(C13T00V100~400) / '호환잉크 최대출력매수: 검정 4,500장 / 컬러 7,500장'"
+    },
+    "s_epson_ink_k": {
+      "label": "컴퓨존 — EPSON 정품무한잉크 T00V100 검정",
+      "url": "https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=497200",
+      "kind": "retailer",
+      "verified_date": "2026-12-30",
+      "evidence": "판매가 12,000원 / 인쇄 매수 약 4,500매 / 용량 70ml / L3256 호환"
+    },
+    "s_epson_ink_c": {
+      "label": "컴퓨존 — EPSON 정품무한잉크 T00V200 파랑",
+      "url": "https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=497199",
+      "kind": "retailer",
+      "verified_date": "2026-12-30",
+      "evidence": "판매가 14,000원 / 인쇄 매수 약 7,500매 / L3256 호환"
+    },
+    "s_epson_ink_m": {
+      "label": "컴퓨존 — EPSON 정품무한잉크 T00V300 빨강",
+      "url": "https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=497198",
+      "kind": "retailer",
+      "verified_date": "2026-12-30",
+      "evidence": "판매가 14,000원 / 인쇄 매수 약 7,500매 / L3256 호환"
+    },
+    "s_epson_ink_y": {
+      "label": "컴퓨존 — EPSON 정품무한잉크 T00V400 노랑",
+      "url": "https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=497197",
+      "kind": "retailer",
+      "verified_date": "2026-12-30",
+      "evidence": "판매가 14,000원 / 인쇄 매수 약 7,500매 / L3256 호환"
+    },
+
+    "s_g3910_body": {
+      "label": "컴퓨존 — [Canon] PIXMA G3910 정품무한잉크 복합기 (잉크포함)",
+      "url": "https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=447955",
+      "kind": "retailer",
+      "verified_date": "2026-12-30",
+      "evidence": "판매가 189,000원 / 'PIXMA G3910 정품무한잉크 복합기 (잉크포함)' / 컬러 잉크젯 복합기"
+    },
+    "s_g3910_spec": {
+      "label": "캐논코리아 공식 제품 페이지 — PIXMA G3910(빌트인 정품무한)",
+      "url": "https://kr.canon/product/content/detail/B94B8F141A929512F36B240A36E80FE2",
+      "kind": "manufacturer",
+      "verified_date": "2026-12-30",
+      "evidence": "'흑백 최대 6,000매, 컬러 최대 7,000매' / 소모품: 흑백 GI-990 BK, 컬러 GI-990 C/M/Y / 출시 2018-02 / 인쇄속도 흑백 8.8ipm·컬러 5.0ipm"
+    },
+    "s_g3910_ink_list": {
+      "label": "캐논공식판매(ink-ya.com) — GI-990(BK/C/M/Y) 목록",
+      "url": "https://ink-ya.com/goods/goods_list.php?cateCd=014001003001",
+      "kind": "official_reseller",
+      "verified_date": "2026-12-30",
+      "evidence": "GI-990 BK 15,020원 / GI-990 C 15,020원 / GI-990 M 15,020원 / GI-990 Y 15,020원 (사용기종 G3910 포함)"
+    },
+    "s_g3910_ink_bk": {
+      "label": "캐논공식판매(ink-ya.com) — GI-990 BK",
+      "url": "https://ink-ya.com/goods/goods_view.php?goodsNo=1000000445",
+      "kind": "official_reseller",
+      "verified_date": "2026-12-30",
+      "evidence": "정가 19,580원 / 판매가 15,020원(23%) / G3910 사용기종 / 용량 135ml"
+    },
+    "s_g3910_ink_c": {
+      "label": "캐논공식판매(ink-ya.com) — GI-990 C",
+      "url": "https://ink-ya.com/goods/goods_view.php?goodsNo=1000000441",
+      "kind": "official_reseller",
+      "verified_date": "2026-12-30",
+      "evidence": "정가 19,580원 / 판매가 15,020원(23%) / G3910 사용기종 / 용량 70ml"
+    },
+
+    "s_m2030w_body": {
+      "label": "다나와 가격비교 — 삼성전자 SL-M2030W (기본토너)",
+      "url": "https://prod.danawa.com/info/?pcode=9844482",
+      "kind": "price_comparison",
+      "verified_date": "2026-12-30",
+      "evidence": "최저가 158,900원 / 가격갱신일 2026.12.29 / 스펙 '출력가능매수 흑백 1,000매(번들 500매)' / '정품 토너 MLT-K200S 검정, MLT-K200L 대용량 검정' / 월 최대 인쇄량 10,000"
+    },
+    "s_m2030w_body_compuzone": {
+      "label": "컴퓨존 — 삼성전자 SL-M2030W 흑백레이저 (토너포함)",
+      "url": "https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=618244",
+      "kind": "retailer",
+      "verified_date": "2026-12-30",
+      "evidence": "판매가 228,800원(무료배송) / 흑백 20ppm / 월 최대 인쇄량 10,000매"
+    },
+    "s_m2030w_toner_s": {
+      "label": "삼성전자서비스 소모품샵 — MLT-K200S/TND",
+      "url": "https://www.samsungsvc.co.kr/shop/product/0000071023",
+      "kind": "manufacturer_official",
+      "verified_date": "2026-12-30",
+      "evidence": "판매가격 108,000원 / 적용 모델 SL-M2030W 포함 / 검정색 토너카트리지"
+    },
+    "s_m2030w_toner_l": {
+      "label": "삼성전자서비스 소모품샵 — MLT-K200L/TND",
+      "url": "https://www.samsungsvc.co.kr/shop/product/0000071062",
+      "kind": "manufacturer_official",
+      "verified_date": "2026-12-30",
+      "evidence": "판매가격 142,000원 / 적용 모델 SL-M2030W 포함"
+    },
+    "s_m2030w_guide": {
+      "label": "삼성전자서비스 — SL-M203x 시리즈 토너 카트리지 교체하는 방법",
+      "url": "https://www.samsungsvc.co.kr/solution/25471",
+      "kind": "manufacturer_official",
+      "verified_date": "2026-12-30",
+      "evidence": "'SL-M203x 시리즈에서 사용 가능한 토너 카트리지 모델명은 MLT-K200S (약 1,000매) 또는 MLT-K200L (약 1,500매)' / 대상 모델: SL-M2030, SL-M2030W 포함"
+    },
+
+    "s_acuvue_oasys_1d": {
+      "label": "다비치마켓 — 오아시스 근시 (30P) 1DAY 30개입",
+      "url": "https://www.davichmarket.com/products/G2010061434_8316",
+      "kind": "optician_public_price",
+      "verified_date": "2026-12-30",
+      "evidence": "소비자가 65,000원 → 판매 36,000원(44%) / 1DAY 30개입 / 의료기기 모델명 'ACUVUE OASYS Brand Contact Lenses with HydraLuxe' / '콘택트렌즈는 의료기기로 온라인 예약만 가능하며 매장에서 안경사 상담 후 구매'"
+    },
+    "s_biofinity": {
+      "label": "다비치마켓 — 바이오피니티 한달용 근시 (6P)",
+      "url": "https://www.davichmarket.com/products/G2205271519_8961",
+      "kind": "optician_public_price",
+      "verified_date": "2026-12-30",
+      "evidence": "소비자가 67,000원 → 판매 35,000원(47%) / 1MONTH 6개입 / 모델명 'Biofinity / Biofinity XR' / 함수율 48%"
+    },
+    "s_total1_30": {
+      "label": "위드렌즈(WIDLENS) — 데일리스 토탈원 30P",
+      "url": "https://widlens.com/product/%EB%8D%B0%EC%9D%BC%EB%A6%AC%EC%8A%A4-%ED%86%A0%ED%83%88%EC%9B%90-30p/378/category/54/display/1/",
+      "kind": "optician_public_price",
+      "verified_date": "2026-12-30",
+      "evidence": "판매가 40,000원 / 소비자가 71,000원 / 사용 기간 1-day / 알콘 / 매장직접수령(온라인 예약)"
+    },
+    "s_total1_90": {
+      "label": "오로라글로 — 알콘 데일리스 토탈원 워터렌즈 원데이 90P",
+      "url": "https://ololaglo.co.kr/product/%EC%95%8C%EC%BD%98-%EB%8D%B0%EC%9D%BC%EB%A6%AC%EC%8A%A4-%ED%86%A0%ED%83%88%EC%9B%90-%EC%9B%8C%ED%84%B0%EB%A0%8C%EC%A6%88-%EC%9B%90%EB%8D%B0%EC%9D%B4-90p/46/category/23/display/1/",
+      "kind": "optician_public_price",
+      "verified_date": "2026-12-30",
+      "evidence": "할인판매가 101,000원 / 소비자가 189,000원 / 1팩 90개입 / 원데이 / '30P는 약 15일분, 90P는 약 45일분'(양안 1일 2개 기준)"
+    },
+    "s_ultra": {
+      "label": "위드렌즈(WIDLENS) — 울트라 한달용 6P",
+      "url": "https://widlens.com/product/%EC%9A%B8%ED%8A%B8%EB%9D%BC-%ED%95%9C%EB%8B%AC%EC%9A%A9-6p/657/category/26/display/1/",
+      "kind": "optician_public_price",
+      "verified_date": "2026-12-30",
+      "evidence": "판매가 33,000원 / 소비자가 69,000원 / 사용 기간 1Month / 바슈롬 / 매장직접수령(온라인 예약)"
+    },
+    "s_vita": {
+      "label": "다비치마켓 — 비타 근시 (6P)",
+      "url": "https://www.davichmarket.com/products/G2010081349_8326",
+      "kind": "optician_public_price",
+      "verified_date": "2026-12-30",
+      "evidence": "소비자가 70,000원 → 판매 32,000원(54%) / 1MONTH 6개입 / 모델명 'ACUVUE Vita Brand Contact Lenses'"
+    },
+    "s_solution": {
+      "label": "다이소몰 — 옵티프리 익스프레스 355 ml",
+      "url": "https://www.daisomall.co.kr/pd/pdr/SCR_PDR_0001?pdNo=1028373",
+      "kind": "retailer",
+      "verified_date": "2026-12-30",
+      "evidence": "5,000원 / 355mL / '소프트 콘택트렌즈(실리콘 하이드로겔 렌즈 포함)의 소독, 세척, 단백질제거, 보존, 헹굼'"
+    }
+  },
+
+  "insurance_reference": {
+    "program": "국민건강보험 요양비 — 당뇨병 소모성 재료(연속혈당측정용 전극)",
+    "legal_basis": "요양비의 보험급여 기준 및 방법 [시행 2026.12.1.] [보건복지부고시 제2026-237호]",
+    "daily_benchmark_krw": {
+      "type1_all_others": 10000,
+      "type1_under19": 11000,
+      "pregnant_diabetes_on_insulin": 10000
+    },
+    "benchmark_3y_krw": {
+      "type1_all_others": 10950000,
+      "type1_under19": 12045000
+    },
+    "formula": "기준금액 = 제품별 사용가능일수 × 일당 기준금액(1형 성인 10,000원/일). 지급액은 실제 구입가(또는 기준금액) × 지급률로 산정되며 지급률·본인부담은 별표 5·6의 대상자 구분에 따름.",
+    "sources": ["s_insurance_rule", "s_insurance_table", "s_libre_benefit", "s_barozen_faq"],
+    "note": "본 데이터셋의 3년 TCO는 비급여 공식 판매가 기준이며 요양비 지원액을 차감하지 않았다. 급여 적용 시 구입가가 기준금액·지급률에 따라 달라지므로 이 참고치는 별도 비교용이다. 지급률 세부 수치는 이번 조사에서 개정 별표 원문 전체를 판독하지 않아 계산하지 않았다(미확인).",
+    "unmediated_claim_note": "프리스타일 리브레 2 대리청구 페이지 기준(2026-12-01 시행): 리브레 2 싱글 패키지(1개·14일분) 판매총액 100,000원, 예상 본인부담금은 자격 구분별 10,000원(10%)·20,000원(20%)·30,000원(30%)."
+  },
+
+  "calculation_rules": {
+    "cgm": "필요 센서 수 = ceil(1095 ÷ 공식 착용일수). 3년 비용 = 필요 센서 수 × 센서 1개 판매가(기본). 꾸러미 할인은 bulk_option에 별도 기록.",
+    "printer_document": "문서 시나리오: 월 100장(기본)·월 300장(민감도), 36개월 = 3,600장·10,800장. 잉크 비용(원 단위 반올림 전) = Σ_색상 max(0, 총 매수 − 동봉 잉크로 커버되는 매수) ÷ 공식 출력매수 × 병 판매가. 공식 출력매수는 ISO/IEC 24712 기준(브라더는 브라더 자체 방식·ISO/IEC 24711 아님). 모든 페이지가 4색을 쓰는 복합 문서 1장 기준으로 계산했으며, 흑백 전용 문서는 더 저렴함.",
+    "printer_photo": "SELPHY 사진 시나리오: 월 20장 × 36개월 = 720장. 필요 세트 수 = ceil(720 ÷ 108) = 7세트. 3년 비용 = 본체 + 세트 수 × RP-108 세트 판매가.",
+    "contacts": "양안 착용·매일 착용 가정. 원데이: 1,095일 × 2개 = 2,190개, 필요 팩 수 = ceil(2,190 ÷ 팩 수량). 한달용: 36개월 × 2개 = 72개, 필요 팩 수 = 72 ÷ 6 = 12팩. 한달용 3종에는 다목적 관리액(옵티프리 익스프레스 355mL, 1병=1개월 가정) 36병을 동일 가산."
+  },
+
+  "categories": [
+    {
+      "key": "products-health-monitors",
+      "name_ko": "가정용 건강 측정기기",
+      "genrank_week_start": "2026-12-27",
+      "sub_focus": "연속혈당측정기(CGM)",
+      "models": [
+        {
+          "genrank": {"rank": 1, "name": "Dexcom G7", "id": "67acf9a1-9446-430c-a988-f86a1bd9b4ed", "slug": "dexcom-g7-2", "score": 99.5381},
+          "display_name_ko": "덱스콤 G7",
+          "manufacturer": "Dexcom(미국), 국내 판매: 카카오헬스케어·휴온스",
+          "wear_days": 10,
+          "wear_days_source": "s_dexcom_wear",
+          "wear_grace_note": "공식 안내상 센서 사용 10일 후 추가 12시간 유예기간이 있으나, 보수적으로 10일만 계산에 반영(12시간 유예 미반영).",
+          "transmitter": {
+            "separate_required": false,
+            "cost_krw": null,
+            "note": "센서-트랜스미터 일체형(Dexcom 공식 '일체형 센서와 트랜스미터'). 별도 트랜스미터 구매 불필요. 리시버는 선택 사항이며 스마트폰 앱으로 사용.",
+            "source": "s_dexcom_wear"
+          },
+          "price": {
+            "item": "G7 센서 1개 (10일 사용)",
+            "unit": "sensor",
+            "price_krw": 100000,
+            "list_price_krw": 129000,
+            "basis": "공식 판매처 판매가(카카오헬스케어 cgmmall.com, 배송비 무료)",
+            "source": "s_dexcom_price",
+            "extra_sources": ["s_dexcom_price_huons"]
+          },
+          "bulk_options": [
+            {"item": "G7 3개 (30일)", "price_krw": 300000, "unit_price_krw": 100000, "source": "s_dexcom_bulk"},
+            {"item": "G7 10개 (100일)", "price_krw": 1000000, "unit_price_krw": 100000, "source": "s_dexcom_bulk"}
+          ],
+          "calc": {
+            "sensors_needed_3y": 110,
+            "consumable_cost_3y_krw": 11000000,
+            "tco_3y_krw": 11000000,
+            "tco_per_day_krw": 10045.66
+          },
+          "unverified_or_excluded": [],
+          "notes": [
+            "3년 필요 센서 110개 × 100,000원 = 11,000,000원. 꾸러미(3개·10개)도 개당 100,000원으로 동일.",
+            "요양비 기준금액(성인 1형 10,000원/일 × 1,095일 = 10,950,000원)보다 비급여 판매가 총액이 약간 높음."
+          ]
+        },
+        {
+          "genrank": {"rank": 2, "name": "프리스타일 리브레 2", "id": "9fade29b-31f6-4f1c-ae00-cdce4c7cd106", "slug": "프리스타일-리브레-2", "score": 94.37},
+          "display_name_ko": "프리스타일 리브레 2",
+          "manufacturer": "Abbott(애보트), 국내 판매: 아델라",
+          "wear_days": 14,
+          "wear_days_source": "s_libre_home",
+          "transmitter": {
+            "separate_required": false,
+            "cost_krw": null,
+            "note": "센서 일체형. 공식 판매 구성은 '센서 패키지 + 리브레링크 앱(+리브레뷰)'로 별도 트랜스미터 판매·구매 불필요.",
+            "source": "s_libre_home"
+          },
+          "price": {
+            "item": "리브레 2 싱글 패키지 (1개, 14일분)",
+            "unit": "sensor",
+            "price_krw": 104500,
+            "basis": "공식 온라인몰 판매가(무료배송)",
+            "source": "s_libre_single",
+            "extra_sources": ["s_libre_price_list"]
+          },
+          "bulk_options": [
+            {"item": "스타트 패키지(2개)", "price_krw": 200000, "unit_price_krw": 100000, "source": "s_libre_price_list"},
+            {"item": "스마트 패키지(7개)", "price_krw": 646800, "unit_price_krw": 92400, "source": "s_libre_price_list"}
+          ],
+          "benefit_price_note": "요양비 대리청구 구매페이지 기준 판매총액: 1개(14일분) 100,000원 (본인부담 10% 예상 10,000원 등 자격별 상이). 출처: s_libre_benefit.",
+          "calc": {
+            "sensors_needed_3y": 79,
+            "consumable_cost_3y_krw": 8255500,
+            "tco_3y_krw": 8255500,
+            "tco_per_day_krw": 7539.27,
+            "bulk_pack_cost_3y_krw": 7323800,
+            "bulk_pack_formula": "스마트 패키지 7개 × 11팩(77개) + 싱글 2개 = 646,800×11 + 104,500×2 = 7,323,800원",
+            "bulk_pack_tco_per_day_krw": 6688.40
+          },
+          "unverified_or_excluded": [],
+          "notes": [
+            "3년 필요 센서 79개(14일×78개=1,092일로 3일 부족). 싱글 기준 8,255,500원, 7개 꾸러미 활용 실구매 구성 7,323,800원.",
+            "급여(요양비) 기준금액은 사용가능일수×10,000원(14일이면 140,000원 상당)이며, 공식 대리청구 페이지에 표시된 리브레 2 1개(14일분) 판매총액은 100,000원이다(자격별 본인부담 10%/20%/30% 예상액 별도 표시)."
+          ]
+        },
+        {
+          "genrank": {"rank": 3, "name": "케어센스 에어", "id": "e0c25199-70cc-4fad-b051-5c8b1f8273d6", "slug": "케어센스-에어", "score": 77.8764},
+          "display_name_ko": "케어센스 에어",
+          "manufacturer": "(주)아이센스",
+          "wear_days": 15,
+          "wear_days_source": "s_caresens_spec",
+          "transmitter": {
+            "separate_required": false,
+            "cost_krw": null,
+            "note": "센서 일체형 CGM. 공식몰 판매 단위가 '케어센스 에어 1개(15일용)'이며 별도 트랜스미터 상품은 없다.",
+            "source": "s_caresens_price"
+          },
+          "price": {
+            "item": "케어센스 에어 1개 (15일용)",
+            "unit": "sensor",
+            "price_krw": 85000,
+            "basis": "케어센스몰(i-SENS 공식몰) 판매가 (30,000원 이상 무료배송)",
+            "source": "s_caresens_price"
+          },
+          "bulk_options": [
+            {"item": "케어센스 에어 6개 (90일용)", "price_krw": 450000, "unit_price_krw": 75000, "source": "s_caresens_bulk"}
+          ],
+          "calc": {
+            "sensors_needed_3y": 73,
+            "consumable_cost_3y_krw": 6205000,
+            "tco_3y_krw": 6205000,
+            "tco_per_day_krw": 5666.67,
+            "bulk_pack_cost_3y_krw": 5485000,
+            "bulk_pack_formula": "6개(90일용) × 12팩(72개, 1,080일) + 1개 85,000원 = 450,000×12 + 85,000 = 5,485,000원",
+            "bulk_pack_tco_per_day_krw": 5009.13
+          },
+          "unverified_or_excluded": [],
+          "notes": [
+            "1,095일 ÷ 15일 = 73개 정확히 나누어떨어짐. 싱글 기준 6,205,000원, 6개 꾸러미 활용 시 5,485,000원."
+          ]
+        },
+        {
+          "genrank": {"rank": 7, "name": "바로잰 Fit", "id": "23f3f058-7cb5-41f9-8e52-ee6ecf028b56", "slug": "바로잰-fit", "score": 39.0985},
+          "display_name_ko": "바로잰 Fit (한독)",
+          "manufacturer": "(주)한독 (제조 (주)아이센스)",
+          "wear_days": 15,
+          "wear_days_source": "s_barozen_price",
+          "transmitter": {
+            "separate_required": false,
+            "cost_krw": null,
+            "note": "센서-어플리케이터 일체형. 별도 트랜스미터는 없음. 단, 보정(calibration)을 위해 별도 개인용 혈당측정기(바로잰2 등) 측정값 입력이 필요하다고 공식 FAQ·스펙에 명시됨.",
+            "source": "s_barozen_price",
+            "extra_sources": ["s_barozen_faq"]
+          },
+          "calibration_requirement": {
+            "required": true,
+            "official_rule": "센서 안정화 직후 보정 2번 / 초기 2번은 12시간 주기, 그 이후부터 24시간 주기 (s_barozen_price 스펙)",
+            "calibration_supplies_3y_cost_krw": null,
+            "unverified_reason": "보정용 혈당측정기(바로잰2 등)와 혈당검사지의 한독 공식몰 단일 가격·보정 1회당 소모 검사지 수량이 공식 출처로 확인되지 않아 3년 TCO에 포함하지 않음(null). 3년 비용은 센서 가격만 반영한 값으로 실제 지출은 이보다 큼.",
+            "reference_not_counted": "참고(계산 미반영): 닥다몰(닥터다이어리) '바로잰2 혈당시험지 100매' 정가 36,000원·판매가 23,000원 (https://mall.drdiary.co.kr/goods/goods_view.php?goodsNo=1000001205, 2026-12-30 검색 결과 확인)"
+          },
+          "price": {
+            "item": "바로잰 Fit 개인용 체내 연속혈당측정시스템 1개 (15일분)",
+            "unit": "sensor",
+            "price_krw": 85000,
+            "basis": "한독헬스케어 공식몰 '일상건강' 정상가=판매가 (30,000원 이상 무료배송)",
+            "source": "s_barozen_price",
+            "extra_sources": ["s_barozen_faq", "s_barozen_2pack"]
+          },
+          "bulk_options": [
+            {"item": "바로잰 Fit 2개 (1개월분)", "price_krw": 170000, "unit_price_krw": 85000, "source": "s_barozen_2pack"}
+          ],
+          "calc": {
+            "sensors_needed_3y": 73,
+            "consumable_cost_3y_krw": 6205000,
+            "tco_3y_krw": 6205000,
+            "tco_per_day_krw": 5666.67
+          },
+          "unverified_or_excluded": [
+            "보정용 혈당측정기 본체·혈당검사지 소모 비용: null (미확인·미포함, 위 calibration_requirement 참조)",
+            "센서 부착용 테이프·알코올솜은 제품 구성에 포함(handok.co.kr 제품 구성: 어플리케이터 1EA, 사용설명서, 간단설명서, 센서 테이프, 알코올 솜)이라 추가 비용 없음."
+          ],
+          "notes": [
+            "1,095일 ÷ 15일 = 73개, 73 × 85,000원 = 6,205,000원(센서 가격만). 보정 비용 미포함이므로 동일 조건 비교 시 실제 유지비는 이보다 높다."
+          ]
+        }
+      ]
+    },
+
+    {
+      "key": "products-electronics-printers",
+      "name_ko": "프린터 및 스캐너",
+      "genrank_week_start": "2026-12-27",
+      "scenario_document": {"monthly_pages": 100, "months": 36, "total_pages": 3600, "sensitivity_monthly_pages": 300, "sensitivity_total_pages": 10800},
+      "scenario_photo": {"monthly_photos": 20, "months": 36, "total_photos": 720},
+      "models": [
+        {
+          "genrank": {"rank": 1, "name": "캐논 SELPHY CP1500", "id": "ac5076c7-6dbb-47a8-a80b-d11dc4a6d2c8", "slug": "캐논-selphy-cp1500", "score": 66.0337},
+          "display_name_ko": "캐논 SELPHY CP1500",
+          "printer_type": "포토프린터(염료승화)",
+          "scenario": "photo",
+          "body_price": {
+            "price_krw": 207000,
+            "list_price_krw": 209000,
+            "basis": "캐논스토어 서울역점 판매가(소비자가 209,000원)",
+            "source": "s_selphy_body",
+            "extra_sources": ["s_selphy_spec"]
+          },
+          "consumable": {
+            "item": "캐논 RP-108 컬러 잉크+인화지 세트 (100×148mm, 108매)",
+            "price_krw": 39000,
+            "list_price_krw": 45000,
+            "yield_prints": 108,
+            "yield_basis": "제조사·판매처 표기 '최대 108매'(RP-108 = 인화지 108매 + 컬러 잉크 카트리지 2개). ISO/IEC 문서 출력매수 아님.",
+            "basis": "캐논스토어 서울역점 판매가=소비자가 39,000원 (정가 45,000원은 캐논공식판매 표기)",
+            "source": "s_rp108_store",
+            "extra_sources": ["s_rp108_inkya"]
+          },
+          "calc": {
+            "prints_3y": 720,
+            "sets_needed_3y": 7,
+            "consumable_cost_3y_krw": 273000,
+            "tco_3y_krw": 480000,
+            "tco_per_print_krw": 361.11,
+            "prorated_consumable_cost_3y_krw": 260000
+          },
+          "unverified_or_excluded": [
+            "용지 카세트(PCP-CP400)는 CP1500 본체 기본 동봉(RP-108에는 미포함)이라 추가 비용 없음 — 캐논스토어 RP-108 페이지 '프린터에 장착하는 엽서 크기 용지 카세트는 별도' 문구와 캐논공식판매 RP-108 페이지 'PCP-CP400(기본 동봉)' 표기 기준.",
+            "배터리 팩 NB-CP2LI(별매)는 휴대용 배터리 용도로 가정용 상시 전원 사용 시 불필요 → TCO 제외(가격 미확인, null)."
+          ],
+          "notes": [
+            "사진 프린터이므로 문서 프린터(월 100장/300장)와 직접 비교하지 말고 '월 20장 사진' 시나리오로 별도 표기.",
+            "720장 ÷ 108매 = 6.67 → 7세트 구매 시 273,000원(세트 단위 구매). 비례 계산 시 260,000원."
+          ]
+        },
+        {
+          "genrank": {"rank": 2, "name": "DCP-T730DW", "id": "098ed564-841b-4f21-957e-81e95a7e18b0", "slug": "dcp-t730dw", "score": 50.5796},
+          "display_name_ko": "브라더 DCP-T730DW",
+          "printer_type": "정품무한 잉크젯 복합기",
+          "scenario": "document",
+          "body_price": {
+            "price_krw": 299000,
+            "basis": "브라더 공식 온라인 스토어 판매가(잉크 세트 포함)",
+            "source": "s_t730dw_body",
+            "extra_sources": ["s_t730dw_spec"]
+          },
+          "included_ink_pages": {"black": 15000, "color_per_color": 5000, "note": "잉크 세트 포함: 흑백 2병(15,000장)·컬러 각 1병(5,000장). 초기 제공 블랙 1병 추가.", "source": "s_t730dw_spec", "extra_sources": ["s_brother_yield"]},
+          "inks": [
+            {"color": "black", "model": "BTD100BK", "price_krw": 12000, "yield_pages": 7500, "source": "s_brother_ink_bk"},
+            {"color": "cyan", "model": "BTD100C", "price_krw": 12000, "yield_pages": 5000, "source": "s_brother_store"},
+            {"color": "magenta", "model": "BTD100M", "price_krw": 12000, "yield_pages": 5000, "source": "s_brother_store"},
+            {"color": "yellow", "model": "BTD100Y", "price_krw": 12000, "yield_pages": 5000, "source": "s_brother_store"}
+          ],
+          "ink_set_option": {"item": "BTD100BKCL-4PK (잉크 1세트: BK+C+M+Y)", "price_krw": 45900, "source": "s_brother_store"},
+          "calc": {
+            "pages_3y_100": 3600,
+            "ink_cost_3y_100_krw": 0,
+            "tco_3y_100_krw": 299000,
+            "pages_3y_300": 10800,
+            "ink_cost_3y_300_krw": 41760,
+            "tco_3y_300_krw": 340760,
+            "ink_cost_per_page_300_krw": 3.87,
+            "tco_per_page_300_krw": 31.55
+          },
+          "unverified_or_excluded": [
+            "자동 노즐 청소(전원 연결 시 30일 간격)로 소모되는 잉크는 출력매수에 포함되지 않아 계산에서 제외(수치 미확인)."
+          ],
+          "notes": [
+            "월 100장(3년 3,600장)은 동봉 잉크(흑백 15,000장·컬러 5,000장) 내에서 해결되어 3년 추가 잉크비 0원.",
+            "월 300장(3년 10,800장): 검정은 동봉 15,000장 내 → 0원, 컬러 3색만 부족분 5,800매씩 계산(색당 0.44병분) → 41,760원."
+          ]
+        },
+        {
+          "genrank": {"rank": 3, "name": "브라더 DCP-T536DW", "id": "552bd832-687b-4549-a48e-511774c5b244", "slug": "브라더-dcp-t536dw", "score": 48.7066},
+          "display_name_ko": "브라더 DCP-T536DW",
+          "printer_type": "정품무한 잉크젯 복합기",
+          "scenario": "document",
+          "body_price": {
+            "price_krw": 249000,
+            "basis": "브라더 공식 온라인 스토어 판매가(잉크 세트 포함)",
+            "source": "s_t536dw_body",
+            "extra_sources": ["s_t536dw_spec"]
+          },
+          "included_ink_pages": {"black": 7500, "color_per_color": 5000, "note": "잉크 세트 포함: 흑백 1병(7,500장)·컬러 각 1병(5,000장).", "source": "s_t536dw_spec", "extra_sources": ["s_brother_yield"]},
+          "inks": [
+            {"color": "black", "model": "BTD100BK", "price_krw": 12000, "yield_pages": 7500, "source": "s_brother_ink_bk"},
+            {"color": "cyan", "model": "BTD100C", "price_krw": 12000, "yield_pages": 5000, "source": "s_brother_store"},
+            {"color": "magenta", "model": "BTD100M", "price_krw": 12000, "yield_pages": 5000, "source": "s_brother_store"},
+            {"color": "yellow", "model": "BTD100Y", "price_krw": 12000, "yield_pages": 5000, "source": "s_brother_store"}
+          ],
+          "ink_set_option": {"item": "BTD100BKCL-4PK (잉크 1세트: BK+C+M+Y)", "price_krw": 45900, "source": "s_brother_store"},
+          "calc": {
+            "pages_3y_100": 3600,
+            "ink_cost_3y_100_krw": 0,
+            "tco_3y_100_krw": 249000,
+            "pages_3y_300": 10800,
+            "ink_cost_3y_300_krw": 47040,
+            "tco_3y_300_krw": 296040,
+            "ink_cost_per_page_300_krw": 4.36,
+            "tco_per_page_300_krw": 27.41
+          },
+          "unverified_or_excluded": [
+            "자동 노즐 청소로 소모되는 잉크는 계산에서 제외(수치 미확인)."
+          ],
+          "notes": [
+            "월 100장(3,600장): 동봉 잉크 내 → 추가 잉크비 0원.",
+            "월 300장(10,800장): 검정 부족분 3,300매(0.44병분 5,280원) + 컬러 3색 부족분 5,800매씩(41,760원) = 47,040원."
+          ]
+        },
+        {
+          "genrank": {"rank": 7, "name": "엡손 에코탱크 L3256", "id": "3f138811-a990-478d-ac68-66da612b32c0", "slug": "엡손-에코탱크-l3256", "score": 28.5906},
+          "display_name_ko": "엡손 에코탱크 L3256",
+          "printer_type": "정품무한 잉크젯 복합기",
+          "scenario": "document",
+          "body_price": {
+            "price_krw": 239000,
+            "basis": "엡손 라운지(Epson Korea 공식 온라인 몰) 판매가=기준가",
+            "source": "s_epson_body",
+            "extra_sources": ["s_epson_spec"]
+          },
+          "included_ink_pages": {"black": 4500, "color_per_color": 7500, "note": "검정·컬러 각 65mL 잉크 기본 제공, 추가 구매 없이 흑백 4,500장·컬러 7,500장 출력(ISO/IEC 24712).", "source": "s_epson_spec"},
+          "inks": [
+            {"color": "black", "model": "003 T00V100", "price_krw": 12000, "yield_pages": 4500, "source": "s_epson_ink_k"},
+            {"color": "cyan", "model": "003 T00V200", "price_krw": 14000, "yield_pages": 7500, "source": "s_epson_ink_c"},
+            {"color": "magenta", "model": "003 T00V300", "price_krw": 14000, "yield_pages": 7500, "source": "s_epson_ink_m"},
+            {"color": "yellow", "model": "003 T00V400", "price_krw": 14000, "yield_pages": 7500, "source": "s_epson_ink_y"}
+          ],
+          "calc": {
+            "pages_3y_100": 3600,
+            "ink_cost_3y_100_krw": 0,
+            "tco_3y_100_krw": 239000,
+            "pages_3y_300": 10800,
+            "ink_cost_3y_300_krw": 35280,
+            "tco_3y_300_krw": 274280,
+            "ink_cost_per_page_300_krw": 3.27,
+            "tco_per_page_300_krw": 25.4
+          },
+          "unverified_or_excluded": [
+            "헤드 청소 등 유지보수 잉크 소모는 출력매수 외 비용으로 계산에서 제외(수치 미확인).",
+            "엡손 공식몰의 잉크 자체 판매가는 확인하지 못해 정품잉크 가격은 컴퓨존 판매가(판매점 기준)를 사용했다."
+          ],
+          "notes": [
+            "월 100장(3,600장): 동봉 잉크(4,500/7,500장) 내 → 추가 잉크비 0원.",
+            "월 300장(10,800장): 검정 부족분 6,300매(1.4병분 16,800원) + 컬러 3색 부족분 3,300매씩(색당 0.44병분 6,160원, 합 18,480원) = 35,280원."
+          ]
+        },
+        {
+          "genrank": {"rank": 9, "name": "캐논 G3910", "id": "bfe1057f-be36-4edd-8654-bcdb5a9ea271", "slug": "캐논-g3910", "score": 27.6555},
+          "display_name_ko": "캐논 PIXMA G3910",
+          "printer_type": "정품무한 잉크젯 복합기",
+          "scenario": "document",
+          "body_price": {
+            "price_krw": 189000,
+            "basis": "컴퓨존 판매가(잉크 포함) — 다나와 최저가 189,000원과 동일",
+            "source": "s_g3910_body",
+            "extra_sources": ["s_g3910_spec"]
+          },
+          "included_ink_pages": {"black": 6000, "color_per_color": 7000, "note": "캐논 공식 대표 출력매수(흑백 최대 6,000매·컬러 최대 7,000매)를 동봉 잉크(GI-990 4색, '잉크포함' 판매) 기준으로 사용. 동봉 잉크가 정품 1병 정량인지 별도 문구는 확인하지 못함(no_deduction_sensitivity 참조).", "source": "s_g3910_spec", "verification_flag": "assumed_from_official_yield"},
+          "inks": [
+            {"color": "black", "model": "GI-990 BK", "price_krw": 15020, "list_price_krw": 19580, "yield_pages": 6000, "source": "s_g3910_ink_bk"},
+            {"color": "cyan", "model": "GI-990 C", "price_krw": 15020, "list_price_krw": 19580, "yield_pages": 7000, "source": "s_g3910_ink_c"},
+            {"color": "magenta", "model": "GI-990 M", "price_krw": 15020, "list_price_krw": 19580, "yield_pages": 7000, "source": "s_g3910_ink_list"},
+            {"color": "yellow", "model": "GI-990 Y", "price_krw": 15020, "list_price_krw": 19580, "yield_pages": 7000, "source": "s_g3910_ink_list"}
+          ],
+          "calc": {
+            "pages_3y_100": 3600,
+            "ink_cost_3y_100_krw": 0,
+            "tco_3y_100_krw": 189000,
+            "pages_3y_300": 10800,
+            "ink_cost_3y_300_krw": 36477,
+            "tco_3y_300_krw": 225477,
+            "ink_cost_per_page_300_krw": 3.38,
+            "tco_per_page_300_krw": 20.88,
+            "no_deduction_ink_cost_3y_100_krw": 32186,
+            "no_deduction_tco_3y_100_krw": 221186,
+            "no_deduction_ink_cost_3y_300_krw": 96557,
+            "no_deduction_tco_3y_300_krw": 285557
+          },
+          "unverified_or_excluded": [
+            "동봉 잉크가 정품 1병 정량과 동일한지 명시 문구 미확인 → 동봉 매수를 0으로 보는 보수적 대안(no_deduction_*)을 함께 기록.",
+            "캐논 공식몰의 잉크 가격은 확인하지 못해 '캐논공식판매' 판매가 15,020원(정가 19,580원)을 사용했다."
+          ],
+          "notes": [
+            "월 100장(3,600장): 동봉 잉크 가정 시 추가 잉크비 0원. 보수적 대안(동봉 미차감)도 32,186원.",
+            "월 300장(10,800장): 검정 4,800매(0.8병분 12,016원) + 컬러 3색 3,800매씩(색당 8,153.7원, 합 24,461원) = 36,477원."
+          ]
+        },
+        {
+          "genrank": {"rank": 11, "name": "Samsung SL-M2030W", "id": "d32cf0b3-2d73-499d-9a5a-d7db3bdc99f4", "slug": "samsung-sl-m2030w", "score": 21.7721},
+          "display_name_ko": "삼성 SL-M2030W (흑백 레이저)",
+          "printer_type": "흑백 레이저 프린터",
+          "scenario": "document",
+          "body_price": {
+            "price_krw": 158900,
+            "basis": "다나와 최저가(2026-12-29 갱신, 기본토너 포함). 참고: 컴퓨존 판매가 228,800원, 시장가 140,000~228,900원.",
+            "source": "s_m2030w_body",
+            "extra_sources": ["s_m2030w_body_compuzone"]
+          },
+          "included_toner": {"pages": 500, "note": "다나와 스펙 '흑백 1,000매(번들 500매)' — 번들 토너는 500매.", "source": "s_m2030w_body", "verification_flag": "third_party_spec"},
+          "consumable": {
+            "item": "삼성 정품 토너 MLT-K200S (표준, 1,000매)",
+            "price_krw": 108000,
+            "yield_pages": 1000,
+            "basis": "삼성전자서비스 소모품샵 판매가격",
+            "source": "s_m2030w_toner_s",
+            "extra_sources": ["s_m2030w_guide"],
+            "alternative": {"item": "MLT-K200L (대용량, 1,500매)", "price_krw": 142000, "yield_pages": 1500, "source": "s_m2030w_toner_l"}
+          },
+          "calc": {
+            "pages_3y_100": 3600,
+            "toner_pages_needed_100": 3100,
+            "consumable_cost_3y_100_krw": 334800,
+            "tco_3y_100_krw": 493700,
+            "ceil_cartridges_100": 4,
+            "ceil_cost_3y_100_krw": 590900,
+            "tco_3y_100_with_K200L_krw": 452367,
+            "pages_3y_300": 10800,
+            "toner_pages_needed_300": 10300,
+            "consumable_cost_3y_300_krw": 1112400,
+            "tco_3y_300_krw": 1271300,
+            "tco_3y_300_with_K200L_krw": 1133967,
+            "ink_cost_per_page_300_krw": 108.0,
+            "tco_per_page_300_krw": 117.71
+          },
+          "unverified_or_excluded": [
+            "드럼 등 기타 소모품 비용은 확인하지 못해 제외(이 모델은 토너 일체형 카트리지 구조, 별도 드럼 미확인 → null).",
+            "삼성 공식몰 판매가 페이지는 확인되지 않아 본체 가격은 다나와 최저가 기준."
+          ],
+          "notes": [
+            "월 100장(3년 3,600장): 번들 500매 차감 후 3,100매 → 334,800원, TCO 493,700원. 통 단위 구매 시 4개(432,000원)로 TCO 590,900원.",
+            "월 300장(3년 10,800장): 10,300매 → 1,112,400원, TCO 1,271,300원. MLT-K200L 사용 시 1,133,967원.",
+            "흑백 전용이므로 컬러 문서/사진은 불가 — 잉크젯 무한잉크(컬러)와 용도 차이 주의."
+          ]
+        }
+      ]
+    },
+
+    {
+      "key": "products-health-contacts",
+      "name_ko": "콘택트렌즈",
+      "genrank_week_start": "2026-12-27",
+      "scenario": {"wear": "양안 매일 착용", "days": 1095, "months": 36, "lenses_per_day": 2, "lenses_per_month": 2},
+      "models": [
+        {
+          "genrank": {"rank": 1, "name": "ACUVUE OASYS 1-Day with HydraLuxe", "id": "2f67265d-4c21-492a-a0c0-7b88065c5e47", "slug": "acuvue-oasys-1-day-with-hydraluxe", "score": 123.6094},
+          "display_name_ko": "아큐브 오아시스 1-Day with HydraLuxe (원데이)",
+          "replacement": "daily",
+          "pack": {"lenses_per_pack": 30, "pack_label": "30매/팩 (양안 15일분)"},
+          "price": {
+            "item": "아큐브 오아시스 근시 30P (1DAY 30개입)",
+            "price_krw": 36000,
+            "list_price_krw": 65000,
+            "basis": "다비치마켓 공개 예약 판매가(안경원 표시 소비자가 65,000원). 온라인 판매 불가로 매장 수령·예약 기준.",
+            "source": "s_acuvue_oasys_1d"
+          },
+          "calc": {
+            "lenses_needed_3y": 2190,
+            "packs_needed_3y": 73,
+            "lens_cost_3y_krw": 2628000,
+            "solution_cost_3y_krw": 0,
+            "tco_3y_krw": 2628000,
+            "cost_per_day_krw": 2400.0
+          },
+          "unverified_or_excluded": [],
+          "notes": [
+            "2,190개 ÷ 30매 = 73팩 정확히 나누어떨어짐. 73 × 36,000 = 2,628,000원. 원데이는 관리액 불필요."
+          ]
+        },
+        {
+          "genrank": {"rank": 2, "name": "쿠퍼비전 바이오피니티", "id": "c0c65e02-3166-4c0b-8c2f-03dabe6facd6", "slug": "쿠퍼비전-바이오피니티", "score": 89.0043},
+          "display_name_ko": "쿠퍼비전 바이오피니티 (한달용)",
+          "replacement": "monthly",
+          "pack": {"lenses_per_pack": 6, "pack_label": "6매/팩 (양안 3개월분)"},
+          "price": {
+            "item": "바이오피니티 한달용 근시 6P",
+            "price_krw": 35000,
+            "list_price_krw": 67000,
+            "basis": "다비치마켓 공개 예약 판매가(소비자가 67,000원)",
+            "source": "s_biofinity"
+          },
+          "calc": {
+            "lenses_needed_3y": 72,
+            "packs_needed_3y": 12,
+            "lens_cost_3y_krw": 420000,
+            "solution_cost_3y_krw": 180000,
+            "tco_3y_krw": 600000,
+            "cost_per_day_krw": 547.95
+          },
+          "unverified_or_excluded": [],
+          "notes": [
+            "36개월 × 2개 = 72개 ÷ 6 = 12팩 × 35,000원 = 420,000원. 다목적 관리액 36병(월 1병 가정) 180,000원 합산."
+          ]
+        },
+        {
+          "genrank": {"rank": 4, "name": "알콘 데일리스 토탈원", "id": "96c32163-7f68-4302-9185-f3b6954b2951", "slug": "알콘-데일리스-토탈원", "score": 79.2244},
+          "display_name_ko": "알콘 데일리스 토탈원 (원데이)",
+          "replacement": "daily",
+          "pack": {"lenses_per_pack": 30, "pack_label": "30매/팩 (양안 15일분)"},
+          "price": {
+            "item": "데일리스 토탈원 30P",
+            "price_krw": 40000,
+            "list_price_krw": 71000,
+            "basis": "위드렌즈 공개 예약 판매가(소비자가 71,000원)",
+            "source": "s_total1_30"
+          },
+          "bulk_option": {
+            "item": "데일리스 토탈원 워터렌즈 원데이 90P",
+            "lenses_per_pack": 90,
+            "price_krw": 101000,
+            "list_price_krw": 189000,
+            "basis": "오로라글로 할인판매가(소비자가 189,000원, 교환권·안경원 픽업)",
+            "source": "s_total1_90",
+            "packs_needed_3y": 25,
+            "lens_cost_3y_krw": 2525000,
+            "tco_3y_krw": 2525000,
+            "cost_per_day_krw": 2305.94
+          },
+          "calc": {
+            "lenses_needed_3y": 2190,
+            "packs_needed_3y": 73,
+            "lens_cost_3y_krw": 2920000,
+            "solution_cost_3y_krw": 0,
+            "tco_3y_krw": 2920000,
+            "cost_per_day_krw": 2666.67
+          },
+          "unverified_or_excluded": [],
+          "notes": [
+            "30P 기준: 73팩 × 40,000원 = 2,920,000원. 90P 기준: ceil(2,190÷90)=25팩 × 101,000원 = 2,525,000원(약 1,122원/개)."
+          ]
+        },
+        {
+          "genrank": {"rank": 8, "name": "바슈롬 울트라 한달용", "id": "433cc6fb-a634-46bc-873a-f80edeb27c20", "slug": "바슈롬-울트라-한달용", "score": 56.5433},
+          "display_name_ko": "바슈롬 울트라 한달용",
+          "replacement": "monthly",
+          "pack": {"lenses_per_pack": 6, "pack_label": "6매/팩 (양안 3개월분)"},
+          "price": {
+            "item": "울트라 한달용 6P",
+            "price_krw": 33000,
+            "list_price_krw": 69000,
+            "basis": "위드렌즈 공개 예약 판매가(소비자가 69,000원)",
+            "source": "s_ultra"
+          },
+          "calc": {
+            "lenses_needed_3y": 72,
+            "packs_needed_3y": 12,
+            "lens_cost_3y_krw": 396000,
+            "solution_cost_3y_krw": 180000,
+            "tco_3y_krw": 576000,
+            "cost_per_day_krw": 526.03
+          },
+          "unverified_or_excluded": [],
+          "notes": [
+            "12팩 × 33,000원 = 396,000원 + 관리액 180,000원 = 576,000원."
+          ]
+        },
+        {
+          "genrank": {"rank": 10, "name": "아큐브 비타", "id": "c3225479-d659-4f57-b192-1044a1965c13", "slug": "아큐브-비타", "score": 40.5455},
+          "display_name_ko": "아큐브 비타 (한달용)",
+          "replacement": "monthly",
+          "pack": {"lenses_per_pack": 6, "pack_label": "6매/팩 (양안 3개월분)"},
+          "price": {
+            "item": "비타 근시 6P (한달용)",
+            "price_krw": 32000,
+            "list_price_krw": 70000,
+            "basis": "다비치마켓 공개 예약 판매가(소비자가 70,000원)",
+            "source": "s_vita"
+          },
+          "calc": {
+            "lenses_needed_3y": 72,
+            "packs_needed_3y": 12,
+            "lens_cost_3y_krw": 384000,
+            "solution_cost_3y_krw": 180000,
+            "tco_3y_krw": 564000,
+            "cost_per_day_krw": 515.07
+          },
+          "unverified_or_excluded": [],
+          "notes": [
+            "12팩 × 32,000원 = 384,000원 + 관리액 180,000원 = 564,000원."
+          ]
+        }
+      ]
+    }
+  ],
+
+  "supplies": [
+    {
+      "id": "contact_solution_optifree_express_355",
+      "category_key": "products-health-contacts",
+      "applies_to": "모든 한달용 렌즈(바이오피니티·울트라 한달용·아큐브 비타)",
+      "item": "옵티프리 익스프레스 355mL (다목적 관리액, 알콘)",
+      "price_krw": 5000,
+      "basis": "다이소몰 판매가 (2026-12-30 확인). 대형마트·약국·온라인에서는 더 비싼 가격대가 확인됨(예: 렌즈타운 7,000원).",
+      "source": "s_solution",
+      "monthly_usage": {
+        "bottles_per_month": 1,
+        "assumption": "양안 매일 착용·매일 세척/보관 기준 355mL 1병 = 1개월(30일) 사용 가정. 제조사 공식 '1병 사용기간' 문구는 확인되지 않아 계산 가정값이다.",
+        "verified_by_manufacturer": false
+      },
+      "bottles_3y": 36,
+      "cost_3y_krw": 180000,
+      "notes": [
+        "원데이 2종(아큐브 오아시스 1-Day, 알콘 데일리스 토탈원)에는 관리액 비용을 가산하지 않았다.",
+        "개봉 후 사용기한·1회 사용량에 따라 실제 병 수는 달라질 수 있음(미확인)."
+      ]
+    }
+  ],
+
+  "results_summary": {
+    "cgm_3y_tco_rank": [
+      {"model": "케어센스 에어", "genrank_rank": 3, "tco_3y_krw": 6205000},
+      {"model": "바로잰 Fit", "genrank_rank": 7, "tco_3y_krw": 6205000, "caveat": "보정용 혈당측정기·검사지 비용 미포함(null)"},
+      {"model": "프리스타일 리브레 2", "genrank_rank": 2, "tco_3y_krw": 8255500},
+      {"model": "덱스콤 G7", "genrank_rank": 1, "tco_3y_krw": 11000000}
+    ],
+    "printer_document_tco_rank_monthly100": [
+      {"model": "캐논 PIXMA G3910", "genrank_rank": 9, "tco_3y_krw": 189000},
+      {"model": "엡손 에코탱크 L3256", "genrank_rank": 7, "tco_3y_krw": 239000},
+      {"model": "브라더 DCP-T536DW", "genrank_rank": 3, "tco_3y_krw": 249000},
+      {"model": "브라더 DCP-T730DW", "genrank_rank": 2, "tco_3y_krw": 299000},
+      {"model": "삼성 SL-M2030W", "genrank_rank": 11, "tco_3y_krw": 493700}
+    ],
+    "printer_document_tco_rank_monthly300": [
+      {"model": "캐논 PIXMA G3910", "genrank_rank": 9, "tco_3y_krw": 225477},
+      {"model": "엡손 에코탱크 L3256", "genrank_rank": 7, "tco_3y_krw": 274280},
+      {"model": "브라더 DCP-T536DW", "genrank_rank": 3, "tco_3y_krw": 296040},
+      {"model": "브라더 DCP-T730DW", "genrank_rank": 2, "tco_3y_krw": 340760},
+      {"model": "삼성 SL-M2030W", "genrank_rank": 11, "tco_3y_krw": 1271300}
+    ],
+    "printer_photo_separate": [
+      {"model": "캐논 SELPHY CP1500", "genrank_rank": 1, "scenario": "월 20장 사진 × 3년(720장)", "tco_3y_krw": 480000}
+    ],
+    "contacts_3y_tco_rank": [
+      {"model": "아큐브 비타", "genrank_rank": 10, "tco_3y_krw": 564000},
+      {"model": "바슈롬 울트라 한달용", "genrank_rank": 8, "tco_3y_krw": 576000},
+      {"model": "쿠퍼비전 바이오피니티", "genrank_rank": 2, "tco_3y_krw": 600000},
+      {"model": "ACUVUE OASYS 1-Day with HydraLuxe", "genrank_rank": 1, "tco_3y_krw": 2628000},
+      {"model": "알콘 데일리스 토탈원", "genrank_rank": 4, "tco_3y_krw": 2920000}
+    ]
+  }
+}
