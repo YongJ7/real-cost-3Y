@@ -1,0 +1,61 @@
+name: GenRank 주간 순위 갱신
+
+on:
+  schedule:
+    - cron: '0 21 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-genrank
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 저장소 받기 (main)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Python 설정
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: GenRank API v2 갱신 + 정적 빌드 (build.py --refresh)
+        env:
+          GENRANK_API_KEY: ${{ secrets.GENRANK_API_KEY }}
+        run: python3 build.py --refresh
+
+      - name: 독립 재계산 검증 (verify.py)
+        run: python3 verify.py
+
+      - name: 비밀값 누출 검사
+        env:
+          GENRANK_API_KEY: ${{ secrets.GENRANK_API_KEY }}
+        run: |
+          set -euo pipefail
+          if grep -rIl --exclude-dir=.git -F "$GENRANK_API_KEY" . ; then
+            echo "API 키가 저장소 파일에 남아 있습니다." >&2
+            exit 1
+          fi
+          echo "비밀값 누출 0건"
+
+      - name: 변경 사항 커밋·푸시 (main + gh-pages)
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "변경 없음 — 커밋하지 않습니다."
+            exit 0
+          fi
+          git add -A
+          git commit -m "주간 갱신: GenRank API v2 순위로 data·정적 HTML 재생성 ($(date -u +%Y-%m-%d))"
+          git push origin HEAD:main
+          git push origin HEAD:gh-pages
