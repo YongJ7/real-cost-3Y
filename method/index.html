@@ -60,7 +60,7 @@
       <dt>공식 출처</dt><dd>50건 — 모두 URL·확인일(2026-12-30)·근거 문구 기록</dd>
       <dt>검증</dt><dd>독립 재계산(<a href="../verify.py">verify.py</a>)으로 계산값 20개·순위표 4개·GenRank 순위·출처 50건 대조 — 오류 0건 · 경고 0건</dd>
       <dt>사용 API</dt><dd>GenRank API v2를 <span class="mono">fetch_genrank.py</span>가 <span class="mono">urllib.request</span>로 직접 호출: <span class="mono">GET /categories?language=ko&amp;limit=1000</span> · <span class="mono">GET /categories/{key}/rankings?language=ko</span> · <span class="mono">GET /categories/{key}/history?language=ko&amp;weeks=11&amp;top=15</span> (한국 3개 카테고리) — API 키는 금고·Repository secret의 <span class="mono">GENRANK_API_KEY</span> 환경변수에서만 읽고 저장소에 포함하지 않음</dd>
-      <dt>갱신 구조</dt><dd><span class="mono">python3 build.py --refresh</span> → <span class="mono">fetch_genrank.py</span>가 API v2 응답을 받아 <span class="mono">data/</span>의 JSON<small>(rank·hist·categories)</small>을 원자적으로 교체 → <span class="mono">build.py</span>가 정적 HTML 재생성. 주간 GitHub Actions(<span class="mono">.github/workflows/refresh-data.yml</span>, 매주 월요일 06:00 KST)가 같은 과정을 자동 실행·커밋합니다. 브라우저 런타임에는 API 키가 없어 사이트가 직접 외부 API를 호출하지 않습니다.</dd>
+      <dt>갱신 구조</dt><dd><span class="mono">python3 build.py --refresh</span> → <span class="mono">fetch_genrank.py</span>가 API v2 응답을 받아 <span class="mono">data/</span>의 JSON<small>(rank·hist·categories)</small>을 원자적으로 교체 → <span class="mono">build.py</span>가 정적 HTML 재생성. 주간 자동 갱신은 <span class="mono">ci/refresh-data.yml</span> Actions 템플릿을 <span class="mono">.github/workflows/refresh-data.yml</span>로 두면 매주 월요일 06:00 KST에 같은 과정을 자동 실행·커밋합니다. 브라우저 런타임에는 API 키가 없어 사이트가 직접 외부 API를 호출하지 않습니다.</dd>
     </dl>
   </section>
 

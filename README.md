@@ -83,11 +83,12 @@ GENRANK_API_KEY=... python3 build.py --refresh   # 내부에서 fetch_genrank.py
 python3 verify.py                               # 독립 재계산 검증
 ```
 
-### 주간 자동 갱신 (`refresh-data.yml`)
+### 주간 자동 갱신 (`ci/refresh-data.yml` → Actions)
 
-- `.github/workflows/refresh-data.yml`이 **매주 월요일 06:00 KST**(일요일 21:00 UTC — GenRank 한국 인덱스 주간 측정 직후)에 `python3 build.py --refresh`와 `python3 verify.py`를 실행하고, 바뀐 `data/`·HTML을 `main`과 `gh-pages`에 자동 커밋·푸시합니다.
+- `ci/refresh-data.yml`이 **매주 월요일 06:00 KST**(일요일 21:00 UTC — GenRank 한국 인덱스 주간 측정 직후)에 `python3 build.py --refresh`와 `python3 verify.py`를 실행하고, 바뀐 `data/`·HTML을 `main`과 `gh-pages`에 자동 커밋·푸시하는 GitHub Actions 워크플로입니다.
+- GitHub Actions는 `.github/workflows/` 아래 파일만 실행합니다. 이 저장소의 커밋 도구(GitHub 연결 앱)에 `workflows` 권한이 없어 워크플로 파일을 `.github/workflows/`에 직접 커밋하지 못했습니다. GitHub 웹 편집기에서 `ci/refresh-data.yml` 내용을 `.github/workflows/refresh-data.yml`로 한 번 복사해 커밋하면 그때부터 매주 자동 실행됩니다(또는 로컬에서 `git mv ci/refresh-data.yml .github/workflows/refresh-data.yml` 후 `workflows` 권한이 있는 계정으로 푸시).
 - GitHub 저장소의 **Repository secret** `GENRANK_API_KEY`를 넣어 두면 주간 작업이 새 주차 순위로 모든 영수증을 다시 계산합니다. `build.py`는 최신 주차(`week_start`)를 `data/rank_*.json`에서 읽어 화면 문구에 반영하고, 모델의 GenRank 순위·점수도 최신 순위 파일에서 다시 읽습니다.
-- 수동 실행: GitHub Actions 탭 → `GenRank 주간 순위 갱신` → `Run workflow`(`workflow_dispatch`).
+- 수동 실행: Actions 활성화 후 GitHub Actions 탭 → `GenRank 주간 순위 갱신` → `Run workflow`(`workflow_dispatch`).
 
 > 주의: 이 저장소의 HTML/JS/JSON/빌드 스크립트 어디에도 API 키는 포함되어 있지 않습니다. `build.py`는 빌드 마지막에 키 접두사 패턴과 (설정된 경우) 환경변수 키 값이 저장소 파일에 있는지 자동 검사합니다. 브라우저 런타임에는 API 키가 없어 사이트가 직접 외부 API를 호출하지 않고, 서버 측에서 API v2 응답을 받아 저장한 `data/` 스냅샷을 사용합니다.
 
@@ -116,7 +117,7 @@ python3 -m http.server 8000
 
 - `fetch_genrank.py`: GenRank.com API v2를 `urllib.request`로 호출(`Authorization: Bearer $GENRANK_API_KEY`)해 `data/categories_ko.json`·`data/rank_products-*.json`·`data/hist_products-*.json`을 갱신합니다. 키가 없으면 명확한 오류로 종료(코드 2), HTTP 오류·빈 응답·형식 오류면 기존 스냅샷 보존 + 오류 안내(코드 1).
 - `build.py`: `data/`의 JSON만 읽어 `index.html`, `cgm/index.html`, `printer/index.html`, `contacts/index.html`, `method/index.html`, `sitemap.xml`, `robots.txt`, `.nojekyll`을 생성하고, 쓴 글자만 모아 `assets/fonts/*.woff2`(Noto Serif/Sans/Mono CJK KR, OFL)를 서브셋합니다. `--refresh`를 주면 `fetch_genrank.py`를 먼저 실행합니다(실패하면 기존 스냅샷으로 빌드하고 종료코드 1).
-- `.github/workflows/refresh-data.yml`: 매주 월요일 06:00 KST(일 21:00 UTC) 자동 실행 — `python3 build.py --refresh` → `verify.py` → 비밀값 누출 검사 → 변경 시 `main`·`gh-pages` 커밋·푸시.
+- `ci/refresh-data.yml`: GitHub Actions 주간 자동 갱신 워크플로 템플릿 — 매주 월요일 06:00 KST(일 21:00 UTC): `python3 build.py --refresh` → `verify.py` → 비밀값 누출 검사 → 변경 시 `main`·`gh-pages` 커밋·푸시. GitHub Actions에서 돌리려면 `.github/workflows/refresh-data.yml`로 복사해 두면 됩니다(위 “주간 자동 갱신” 참고).
 - `verify.py`: `data/tco_verified_sources.json`을 독립적으로 다시 계산해 저장된 calc 값·`tco_calc_results.json`(20행)·순위표 4개·GenRank 순위 파일(id·name·slug·score)·출처 50건의 URL·확인일·근거를 대조합니다.
 - 폰트 폴더가 다른 환경에서는 `RC_FONT_DIR=/path/to/fonts python3 build.py` (Serif/Sans/Mono CJK KR `.ttf` 3종과 `OFL.txt` 포함)로 지정하세요. 폰트가 없으면 서브셋을 건너뛰고 시스템 폰트로 폴백합니다.
 - `_qa/qa_check.py`: 로컬 HTTP 서버를 띄워 Playwright(Chromium headless)로 390×844·1280×800 스크린샷과 상호작용을 검증합니다(171개 체크). 실행에는 `playwright` 패키지와 Chromium이 필요합니다.
@@ -184,7 +185,7 @@ python3 _qa/qa_check.py     # 결과: 171/171 통과, 실패 0
 - **Printers (100 pages/month, documents):** Brother DCP-T730DW (AI #2) — ₩299,000 vs. Canon PIXMA G3910 (AI #9) — ₩189,000. Canon SELPHY CP1500 (AI #1) is a photo printer and is shown separately (20 photos/month — ₩480,000).
 - **Contact lenses (daily wear):** ACUVUE OASYS 1-Day (AI #1) — ₩2,628,000 vs. ACUVUE Vita monthly (AI #10) — ₩564,000. Break-even: ≥ 2 days/week; crossover at 1.5 days/week.
 
-Pages (`index.html`, `cgm/`, `printer/`, `contacts/`, `method/`) are pre-rendered with `build.py`; all core tables, numbers and source links are present in the initial HTML without JavaScript. Interactive sliders/toggles recompute TCO client-side from an inline JSON snapshot. Unverified costs are never entered as zero — they are marked “별도·미확인 (separate / unverified)” — e.g. the calibration meter and test strips for Barozen Fit. Every page cites “출처: GenRank.com (한국 인덱스 · 2026-12-27 주차)” at the top and bottom. GenRank API v2 is called by `fetch_genrank.py` (`urllib.request`, `Authorization: Bearer $GENRANK_API_KEY` from the environment / GitHub secret); `python3 build.py --refresh` re-fetches the snapshots and rebuilds, and `.github/workflows/refresh-data.yml` repeats this every Monday 06:00 KST. No API key is contained in this repository; the API key prefix and value are scanned by `build.py` on every build.
+Pages (`index.html`, `cgm/`, `printer/`, `contacts/`, `method/`) are pre-rendered with `build.py`; all core tables, numbers and source links are present in the initial HTML without JavaScript. Interactive sliders/toggles recompute TCO client-side from an inline JSON snapshot. Unverified costs are never entered as zero — they are marked “별도·미확인 (separate / unverified)” — e.g. the calibration meter and test strips for Barozen Fit. Every page cites “출처: GenRank.com (한국 인덱스 · 2026-12-27 주차)” at the top and bottom. GenRank API v2 is called by `fetch_genrank.py` (`urllib.request`, `Authorization: Bearer $GENRANK_API_KEY` from the environment / GitHub secret); `python3 build.py --refresh` re-fetches the snapshots and rebuilds; `ci/refresh-data.yml` is the GitHub Actions workflow template (copy it to `.github/workflows/refresh-data.yml` to run every Monday 06:00 KST). No API key is contained in this repository; the API key prefix and value are scanned by `build.py` on every build.
 
 Reproduce: `python3 build.py && python3 verify.py` (or `python3 build.py --refresh` with `GENRANK_API_KEY` set to re-fetch from GenRank API v2 first), then `python3 -m http.server 8000`. QA screenshots and automated browser checks live in `_qa/`.
 
@@ -203,7 +204,7 @@ real-cost-3y/
 ├── fetch_genrank.py      # GenRank API v2 호출로 data/ 스냅샷 갱신 (키는 환경변수 GENRANK_API_KEY)
 ├── verify.py             # 독립 재계산 검증 스크립트
 ├── make_og.py            # OG 이미지(1200×630) 생성 (Pillow + Noto CJK KR)
-├── .github/workflows/refresh-data.yml  # 주간 자동 갱신 (매주 월요일 06:00 KST)
+├── ci/refresh-data.yml   # GitHub Actions 주간 자동 갱신 템플릿 (매주 월요일 06:00 KST · .github/workflows/로 복사)
 ├── assets/
 │   ├── site.css, site.js, favicon.svg
 │   ├── og-image.png, og-cgm.png, og-printer.png, og-contacts.png

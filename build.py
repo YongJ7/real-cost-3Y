@@ -11,7 +11,7 @@ API 키는 환경변수 GENRANK_API_KEY에서만 읽고 저장소·화면에는 
 
 실행:  python3 build.py            data/ 스냅샷으로 오프라인 빌드
        python3 build.py --refresh  fetch_genrank.py로 GenRank API v2를 먼저 갱신하고 빌드
-       (주간 자동 갱신: .github/workflows/refresh-data.yml — 매주 월요일 06:00 KST)
+       (주간 자동 갱신 템플릿: ci/refresh-data.yml — .github/workflows/refresh-data.yml에 두면 매주 월요일 06:00 KST 실행)
 """
 import html
 import json
@@ -838,7 +838,7 @@ def build_landing():
       <span>3년 = 1,095일 = 36개월</span>
       <span>통화 KRW · 부가세 포함</span>
     </div>
-    <p class="hero-note">GenRank 한국 인덱스는 매주 일요일 새 주차가 나옵니다. GitHub Actions 주간 작업(<span class="mono">python3 build.py --refresh</span>)이 <span class="mono">fetch_genrank.py</span>로 GenRank API v2를 다시 호출해 모든 영수증을 새 순위로 다시 계산합니다. 이번 주 순위: <a href="{GENRANK_CAT}products-health-monitors" target="_blank" rel="noopener noreferrer">가정용 건강 측정기기</a> · <a href="{GENRANK_CAT}products-electronics-printers" target="_blank" rel="noopener noreferrer">프린터 및 스캐너</a> · <a href="{GENRANK_CAT}products-health-contacts" target="_blank" rel="noopener noreferrer">콘택트렌즈</a></p>
+    <p class="hero-note">GenRank 한국 인덱스는 매주 일요일 새 주차가 나옵니다. 주간 자동 갱신(<span class="mono">python3 build.py --refresh</span> · <span class="mono">fetch_genrank.py</span>)이 GenRank API v2를 다시 호출해 모든 영수증을 새 순위로 다시 계산합니다. 이번 주 순위: <a href="{GENRANK_CAT}products-health-monitors" target="_blank" rel="noopener noreferrer">가정용 건강 측정기기</a> · <a href="{GENRANK_CAT}products-electronics-printers" target="_blank" rel="noopener noreferrer">프린터 및 스캐너</a> · <a href="{GENRANK_CAT}products-health-contacts" target="_blank" rel="noopener noreferrer">콘택트렌즈</a></p>
     <div class="share-row" style="max-width:320px">
       <button class="btn" id="share-btn" type="button">영수증 공유하기</button>
       <p class="share-msg" id="share-msg" role="status" aria-live="polite"></p>
@@ -970,7 +970,7 @@ def next_actions_html(root, cat_key):
         <ol class="steps">
           <li><b>이 조건 그대로 저장·공유</b> — 위의 <b>영수증 공유하기</b> 버튼을 누르면 지금 설정(기간·조건·토글)이 그대로 담긴 링크가 복사됩니다. 저장해 두고 다음에 다시 열어 바로 비교하세요.</li>
           <li><b>사기 전에 공식 판매가 한 번 더 확인</b> — 각 모델의 <b>계산식 · 공식 출처 · 교체 주기 펼치기</b>를 열면 제조사·공식몰·공식 판매처 링크가 있습니다. 가격은 {COLLECTED} 확인 기준이니 결제 직전에 판매처에서 다시 확인하세요.</li>
-          <li><b>매주 새 GenRank 순위로 다시 비교</b> — GenRank 한국 인덱스는 매주 새 주차가 나옵니다. 이 사이트는 주간 GitHub Actions가 <span class="mono">python3 build.py --refresh</span>(<span class="mono">fetch_genrank.py</span>)로 GenRank API v2를 다시 호출해 모든 영수증을 새 순위로 다시 계산합니다. 이번 주 순위는 <a href="{cat_url}" target="_blank" rel="noopener noreferrer">GenRank {cat_name} 순위 페이지</a>에서도 바로 볼 수 있습니다.</li>
+          <li><b>매주 새 GenRank 순위로 다시 비교</b> — GenRank 한국 인덱스는 매주 새 주차가 나옵니다. 이 사이트는 주간 자동 갱신(<span class="mono">python3 build.py --refresh</span> · <span class="mono">fetch_genrank.py</span>)이 GenRank API v2를 다시 호출해 모든 영수증을 새 순위로 다시 계산합니다. 이번 주 순위는 <a href="{cat_url}" target="_blank" rel="noopener noreferrer">GenRank {cat_name} 순위 페이지</a>에서도 바로 볼 수 있습니다.</li>
         </ol>
         <p class="fine">※ 새 주차 갱신에 실패하거나 데이터가 비어 있으면 직전 주차 스냅샷을 그대로 유지하고, 화면에는 “데이터를 불러오지 못해 기본 조건(정적 영수증)을 그대로 보여드립니다”라는 안내가 표시됩니다.</p>
       </section>
@@ -1792,7 +1792,7 @@ def build_method():
       <dt>공식 출처</dt><dd>{n_sources}건 — 모두 URL·확인일({COLLECTED})·근거 문구 기록</dd>
       <dt>검증</dt><dd>독립 재계산(<a href="../verify.py">verify.py</a>)으로 계산값 20개·순위표 4개·GenRank 순위·출처 {n_sources}건 대조 — 오류 0건 · 경고 0건</dd>
       <dt>사용 API</dt><dd>GenRank API v2를 <span class="mono">fetch_genrank.py</span>가 <span class="mono">urllib.request</span>로 직접 호출: <span class="mono">GET /categories?language=ko&amp;limit=1000</span> · <span class="mono">GET /categories/{{key}}/rankings?language=ko</span> · <span class="mono">GET /categories/{{key}}/history?language=ko&amp;weeks=11&amp;top=15</span> (한국 3개 카테고리) — API 키는 금고·Repository secret의 <span class="mono">GENRANK_API_KEY</span> 환경변수에서만 읽고 저장소에 포함하지 않음</dd>
-      <dt>갱신 구조</dt><dd><span class="mono">python3 build.py --refresh</span> → <span class="mono">fetch_genrank.py</span>가 API v2 응답을 받아 <span class="mono">data/</span>의 JSON<small>(rank·hist·categories)</small>을 원자적으로 교체 → <span class="mono">build.py</span>가 정적 HTML 재생성. 주간 GitHub Actions(<span class="mono">.github/workflows/refresh-data.yml</span>, 매주 월요일 06:00 KST)가 같은 과정을 자동 실행·커밋합니다. 브라우저 런타임에는 API 키가 없어 사이트가 직접 외부 API를 호출하지 않습니다.</dd>
+      <dt>갱신 구조</dt><dd><span class="mono">python3 build.py --refresh</span> → <span class="mono">fetch_genrank.py</span>가 API v2 응답을 받아 <span class="mono">data/</span>의 JSON<small>(rank·hist·categories)</small>을 원자적으로 교체 → <span class="mono">build.py</span>가 정적 HTML 재생성. 주간 자동 갱신은 <span class="mono">ci/refresh-data.yml</span> Actions 템플릿을 <span class="mono">.github/workflows/refresh-data.yml</span>로 두면 매주 월요일 06:00 KST에 같은 과정을 자동 실행·커밋합니다. 브라우저 런타임에는 API 키가 없어 사이트가 직접 외부 API를 호출하지 않습니다.</dd>
     </dl>
   </section>
 

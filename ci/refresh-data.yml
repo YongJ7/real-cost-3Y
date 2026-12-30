@@ -1,0 +1,67 @@
+name: GenRank 주간 순위 갱신
+
+# GitHub Actions는 .github/workflows/ 아래 파일만 실행합니다.
+# 이 파일은 워크플로 템플릿입니다 — .github/workflows/refresh-data.yml 로 복사해 커밋하면 활성화됩니다.
+#
+# GenRank 한국 인덱스는 매주 일요일 00:00 KST에 새 주차가 나옵니다.
+# 일요일 21:00 UTC = 월요일 06:00 KST에 GenRank API v2를 다시 호출해
+# data/ 스냅샷(rank·hist·categories)을 갱신하고, 정적 HTML을 다시 만들어 커밋합니다.
+on:
+  schedule:
+    - cron: '0 21 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-genrank
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 저장소 받기 (main)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Python 설정
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: GenRank API v2 갱신 + 정적 빌드 (build.py --refresh)
+        env:
+          GENRANK_API_KEY: ${{ secrets.GENRANK_API_KEY }}
+        run: python3 build.py --refresh
+
+      - name: 독립 재계산 검증 (verify.py)
+        run: python3 verify.py
+
+      - name: 비밀값 누출 검사 (API 키가 저장소 어디에도 없는지)
+        env:
+          GENRANK_API_KEY: ${{ secrets.GENRANK_API_KEY }}
+        run: |
+          set -euo pipefail
+          if grep -rIl --exclude-dir=.git -F "$GENRANK_API_KEY" . ; then
+            echo "API 키가 저장소 파일에 남아 있습니다." >&2
+            exit 1
+          fi
+          echo "비밀값 누출 0건"
+
+      - name: 변경 사항 커밋·푸시 (main + gh-pages)
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "변경 없음 — 커밋하지 않습니다."
+            exit 0
+          fi
+          git add -A
+          git commit -m "주간 갱신: GenRank API v2 순위로 data·정적 HTML 재생성 ($(date -u +%Y-%m-%d))"
+          git push origin HEAD:main
+          git push origin HEAD:gh-pages
