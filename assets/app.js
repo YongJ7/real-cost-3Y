@@ -1410,7 +1410,7 @@
       /* 데이터 파싱·초기화는 다음 틱에: 느린 기기에서 로딩 스켈레톤이 먼저 보인다 */
       window.setTimeout(function () {
         try {
-          if (page === 'method') { hideLoad(); return; }
+          if (page === 'method' || page.indexOf('q-') === 0) { hideLoad(); return; }
           var data = RC3.readData();
           if (!data) throw new Error('no data');
           if (page === 'home') {

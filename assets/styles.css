@@ -2935,3 +2935,564 @@ noscript .notice {
     border: 1px solid #999;
   }
 }
+
+/* ==========================================================================
+   4차+ 보강 (2027-01-01) — 질문형 프레이밍 · same_budget · 계단식 우위 구간 · 질문형 페이지
+   ========================================================================== */
+/* 랜딩 히어로: 질문형 훅 + same_budget_years 스트립 (첫 화면 안에 '이번 주 바뀐 것'까지 유지) */
+.hero {
+  padding-top: 26px;
+}
+.hero .deck {
+  max-width: none;
+}
+.hero-q {
+  font-family: var(--font-serif);
+  font-size: clamp(18px, 2.1vw, 25px);
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--red);
+  margin: 0 0 6px;
+}
+.hero-diff {
+  margin-top: 12px;
+}
+.this-week-box {
+  margin-top: 12px;
+}
+.hero-budget {
+  margin-top: 10px;
+  padding: 9px 14px 8px;
+  background: var(--paper);
+  border-left: 5px solid var(--red);
+  box-shadow: var(--shadow-tight);
+}
+.hb-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: var(--red);
+}
+.hb-list {
+  list-style: none;
+  padding: 0;
+  margin: 2px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 20px;
+  font-size: 13.5px;
+  color: var(--ink-soft);
+}
+.hb-item {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+}
+.hb-cat {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+.hb-years {
+  font-family: var(--font-sans);
+  font-weight: 800;
+  font-size: 20px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--red);
+}
+.hb-note {
+  display: none;
+  font-size: 11.5px;
+  color: var(--ink-faint);
+}
+.hb-src {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-faint);
+}
+
+/* 랜딩: 질문형 페이지 3개 카드 */
+.qs-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.qs-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 16px 14px;
+  border-top: 3px solid var(--ink);
+  text-decoration: none;
+  color: var(--ink);
+  transition: transform 0.12s ease;
+}
+.qs-card:hover {
+  color: var(--ink);
+  transform: translateY(-2px);
+}
+.qs-tag {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: var(--red);
+}
+.qs-q {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+}
+.qs-a {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+.qs-go {
+  margin-top: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--red);
+}
+
+/* 계단식 비용 우위 구간 (상세 페이지 · 질문형 페이지 공용) */
+.stair-box {
+  margin-top: 22px;
+  padding: 18px 22px 16px;
+  border-top: 3px solid var(--ink);
+}
+.stair-title {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: clamp(21px, 2.6vw, 28px);
+  line-height: 1.32;
+  letter-spacing: -0.02em;
+}
+.stair-deck {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ink-soft);
+}
+.stair-result {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-left: 5px solid var(--red);
+  background: var(--red-wash);
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ink);
+}
+.stair-result b {
+  color: var(--red);
+}
+.dom-strip {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+  gap: 4px;
+  padding: 0;
+  margin: 10px 0 0;
+}
+.dom-seg {
+  padding: 5px 4px;
+  border: 1.2px solid var(--ink);
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.dom-win {
+  background: var(--ink);
+  color: var(--paper);
+}
+.dom-ai {
+  background: var(--red);
+  color: #fff;
+}
+.dom-tie {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+.dom-k {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  opacity: 0.85;
+}
+.dom-v {
+  display: block;
+  font-weight: 700;
+}
+.stair-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  min-width: 740px;
+}
+.stair-table th,
+.stair-table td {
+  padding: 7px 6px;
+  border-bottom: 1px dashed rgba(28, 27, 24, 0.4);
+  text-align: left;
+  vertical-align: middle;
+}
+.stair-table thead th {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--ink-soft);
+  border-bottom: 1.5px solid var(--ink);
+  vertical-align: bottom;
+}
+.stair-table thead small {
+  display: block;
+  font-size: 9.5px;
+  color: var(--ink-faint);
+}
+.stair-table tbody th {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.stair-table small {
+  display: block;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--ink-faint);
+  font-weight: 400;
+}
+.stair-table .num {
+  text-align: right;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+}
+.stair-table .num b {
+  display: block;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.stair-table td:last-child,
+.stair-table thead th:last-child {
+  white-space: nowrap;
+}
+.bar-cell,
+.stair-table thead th.bar-head {
+  width: 78px;
+  min-width: 78px;
+  white-space: nowrap;
+}
+.sb-bar {
+  display: block;
+  height: 8px;
+  background: var(--paper-2);
+  border: 1px solid var(--rule-soft);
+}
+.sb-fill {
+  display: block;
+  height: 100%;
+}
+.sb-pos {
+  background: var(--red);
+}
+.sb-neg {
+  background: var(--ink-soft);
+}
+.chip-win,
+.chip-ai,
+.chip-tie {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.chip-win {
+  background: var(--ink);
+  color: var(--paper);
+}
+.chip-ai {
+  background: var(--red);
+  color: #fff;
+}
+.chip-tie {
+  background: var(--paper-2);
+  border: 1px solid var(--rule-soft);
+}
+.stair-note {
+  margin-top: 8px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--ink-soft);
+}
+.stair-note b {
+  color: var(--ink);
+}
+.stair-links {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.stair-links a {
+  font-weight: 700;
+}
+
+/* 차액 막대 너비 유틸리티 (인라인 style 속성 0건 유지) */
+.sb-w0 { width: 0; }
+.sb-w5 { width: 5%; }
+.sb-w10 { width: 10%; }
+.sb-w15 { width: 15%; }
+.sb-w20 { width: 20%; }
+.sb-w25 { width: 25%; }
+.sb-w30 { width: 30%; }
+.sb-w35 { width: 35%; }
+.sb-w40 { width: 40%; }
+.sb-w45 { width: 45%; }
+.sb-w50 { width: 50%; }
+.sb-w55 { width: 55%; }
+.sb-w60 { width: 60%; }
+.sb-w65 { width: 65%; }
+.sb-w70 { width: 70%; }
+.sb-w75 { width: 75%; }
+.sb-w80 { width: 80%; }
+.sb-w85 { width: 85%; }
+.sb-w90 { width: 90%; }
+.sb-w95 { width: 95%; }
+.sb-w100 { width: 100%; }
+
+/* 질문형 개별 페이지 — 첫 화면 4요소(질문 H1 · 조건 칩 · A vs B 답 · 출처/미확인) */
+.q-page {
+  padding-bottom: 18px;
+}
+.q-hero {
+  padding: 10px 0 2px;
+}
+.q-title {
+  font-size: clamp(26px, 3.9vw, 42px);
+  line-height: 1.22;
+}
+.cond-chips {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+}
+.chip {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  padding: 4px 9px;
+  border: 1.2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper-2);
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.q-answer {
+  margin-top: 12px;
+  padding: 12px 16px;
+  border-top: 3px solid var(--ink);
+}
+.qa-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.qa-card {
+  padding: 9px 12px;
+  border: 1.2px solid var(--rule-soft);
+  background: var(--paper-2);
+}
+.qa-ai {
+  border-left: 5px solid var(--ink-faint);
+}
+.qa-win {
+  border-left: 5px solid var(--red);
+  background: #fff;
+}
+.qa-tag {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: var(--ink-soft);
+}
+.qa-model {
+  margin-top: 2px;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.qa-cost {
+  font-weight: 800;
+  font-size: clamp(21px, 2.7vw, 30px);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.qa-win .qa-cost {
+  color: var(--red);
+}
+.qa-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-faint);
+}
+.qa-diff {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-size: 14.5px;
+  color: var(--ink-soft);
+}
+.qa-diff span {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--ink-faint);
+}
+.qa-diff b {
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  color: var(--red);
+}
+.qa-diff small {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+.qa-change {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+.qa-change b {
+  color: var(--ink);
+}
+.q-src {
+  margin-top: 8px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-faint);
+}
+.q-src b {
+  margin-right: 2px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-soft);
+}
+.q-src a {
+  color: var(--ink-soft);
+}
+.q-link-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.q-link {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 10px;
+  padding: 12px 14px;
+  border-left: 4px solid var(--ink);
+  text-decoration: none;
+  color: var(--ink);
+}
+.q-link b {
+  grid-column: 1;
+  font-size: 14px;
+}
+.q-link span {
+  grid-column: 1;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.q-link .q-link-go {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--red);
+  white-space: nowrap;
+}
+.q-rel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.q-rel-col {
+  padding: 14px 16px;
+  border-top: 2px solid var(--ink);
+}
+.q-rel-col h3 {
+  margin-bottom: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+}
+.q-rel-link {
+  display: block;
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--rule-soft);
+  font-size: 13.5px;
+  text-decoration: none;
+}
+.q-rel-link:hover {
+  color: var(--red);
+}
+
+@media (max-width: 860px) {
+  .qs-list,
+  .q-link-grid,
+  .q-rel-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .hero {
+    padding-top: 30px;
+  }
+  .hb-note {
+    display: inline;
+  }
+  .chip {
+    white-space: normal;
+  }
+  .stair-box {
+    padding: 14px 14px 12px;
+  }
+  .q-answer {
+    padding: 10px 12px;
+  }
+}
+@media (max-width: 420px) {
+  .qa-grid {
+    gap: 6px;
+  }
+  .qa-card {
+    padding: 7px 8px;
+  }
+  .qa-model {
+    font-size: 13px;
+  }
+  .qa-cost {
+    font-size: 20px;
+  }
+  .qa-sub {
+    font-size: 10.5px;
+  }
+  .hb-years {
+    font-size: 17px;
+  }
+}

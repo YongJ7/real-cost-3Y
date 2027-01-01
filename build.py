@@ -749,6 +749,463 @@ def lens_verdict(w=7, years=3, sol_on=True, bulk90_on=False):
 
 
 # ==========================================================================
+# 1-b. 계단식 비용 우위 구간 (교체·구매 단위 올림) — build_stairs()
+#   기존 계산 함수(cgm_calc·printer_calc·lens_calc)를 그대로 써서 사용량 구간별
+#   우위(AI 최상위 vs 진짜 1위)가 바뀌는 지점과 차액을 계산한다.
+#   결과는 data/dominance_stairs.json으로 저장하고 verify.py가 독립 재계산으로 대조한다.
+# ==========================================================================
+PRINTER_GRID = [50, 100, 150, 200, 250, 300, 400, 500]
+CONTACTS_GRID = [1, 2, 3, 4, 5, 6, 7]
+CGM_GRID = [1, 2, 3]
+
+
+def printer_calc_units(m, monthly=100, deduct=True):
+    """구매 단위 올림(잉크 1병·토너 1통 통째 구매) 기준 3년 비용 — printer_calc와 같은 데이터·커버 계산."""
+    total = monthly * 36
+    body = m["body_price"]["price_krw"]
+    kind = printer_kind(m)
+    if kind == "inkjet":
+        inc = m["included_ink_pages"]
+        ink_cost = 0
+        units = []
+        for ink in m["inks"]:
+            covered = 0
+            if deduct:
+                covered = inc["black"] if ink["color"] == "black" else inc["color_per_color"]
+            need = max(0, total - covered)
+            n = math.ceil(need / ink["yield_pages"] - 1e-9) if need > 0 else 0
+            ink_cost += n * ink["price_krw"]
+            units.append({"color": ink["color"], "need": need, "units": n})
+        return {"total": total, "inkCost": ink_cost, "cost": body + ink_cost, "units": units, "unitName": "병"}
+    inc_toner = m["included_toner"]["pages"] if deduct else 0
+    need = max(0, total - inc_toner)
+    cons = m["consumable"]
+    n = math.ceil(need / cons["yield_pages"] - 1e-9) if need > 0 else 0
+    return {"total": total, "inkCost": n * cons["price_krw"], "cost": body + n * cons["price_krw"], "units": n, "unitName": "통"}
+
+
+def build_stairs():
+    """사용량 구간별 계단식 비용 우위 — 프린터 월 출력량 · 콘택트렌즈 주 착용일 · CGM 기간×꾸러미."""
+    # ---- 프린터: 월 50~500장 × 3년(36개월) · 동봉 잉크 차감 ----
+    prn_ai = ai_top(PRINTER_DOC)
+    prn_win = printer_rank([(m, printer_calc(m, 100, True)) for m in PRINTER_DOC])[0][0]
+    laser = next((m for m in PRINTER_DOC if printer_kind(m) == "laser"), None)
+    prn_rows = []
+    prn_prev_cheapest = None
+    prn_prev_ai_pos = None
+    prn_changes = []
+    for monthly in PRINTER_GRID:
+        priced = [(m, printer_calc(m, monthly, True), printer_calc_units(m, monthly, True)) for m in PRINTER_DOC]
+        ordered = printer_rank([(m, r) for m, r, _ in priced])
+        cheapest = ordered[0][0]
+        ai_pos = next(i + 1 for i, (m, _) in enumerate(ordered) if m is prn_ai)
+        win_m, win_r, win_u = next(x for x in priced if x[0] is prn_win)
+        ai_m, ai_r, ai_u = next(x for x in priced if x[0] is prn_ai)
+        row = {
+            "monthly": monthly,
+            "total_pages": monthly * 36,
+            "winner": {"name": win_m["genrank"]["name"], "display": win_m["display_name_ko"],
+                       "cost_krw": win_r["cost"], "ink_krw": win_r["inkCost"], "ceil_krw": win_u["cost"], "ceil_ink_krw": win_u["inkCost"], "ceil_units": win_u["units"]},
+            "ai": {"name": ai_m["genrank"]["name"], "display": ai_m["display_name_ko"],
+                   "cost_krw": ai_r["cost"], "ink_krw": ai_r["inkCost"], "ceil_krw": ai_u["cost"], "ceil_ink_krw": ai_u["inkCost"], "ceil_units": ai_u["units"]},
+            "diff_krw": ai_r["cost"] - win_r["cost"],
+            "ceil_diff_krw": ai_u["cost"] - win_u["cost"],
+            "cheapest": cheapest["genrank"]["name"],
+            "cheapest_display": cheapest["display_name_ko"],
+            "ai_position": ai_pos,
+            "winner_is_cheapest": cheapest is prn_win,
+            "order": [m["genrank"]["name"] for m, _ in ordered],
+        }
+        if laser is not None:
+            lm, lr, lu = next(x for x in priced if x[0] is laser)
+            row["laser"] = {"name": lm["genrank"]["name"], "display": lm["display_name_ko"],
+                            "cost_krw": lr["cost"], "ceil_krw": lu["cost"], "ceil_units": lu["units"]}
+        prn_rows.append(row)
+        if prn_prev_cheapest is not None and cheapest is not prn_prev_cheapest:
+            prn_changes.append({"at": monthly, "kind": "cheapest", "from": prn_prev_cheapest["genrank"]["name"], "to": cheapest["genrank"]["name"]})
+        if prn_prev_ai_pos is not None and ai_pos != prn_prev_ai_pos:
+            prn_changes.append({"at": monthly, "kind": "ai_position", "from": prn_prev_ai_pos, "to": ai_pos})
+        prn_prev_cheapest = cheapest
+        prn_prev_ai_pos = ai_pos
+
+    # ---- 콘택트렌즈: 주 1~7일 × 3년 · 관리액 포함(기본)/제외 ----
+    len_ai = ai_top(CONTACT_MODELS)
+    monthly_models = [m for m in CONTACT_MODELS if m["replacement"] == "monthly"]
+    len_mo = lens_rank([(m, lens_calc(m, 7, 3, True)) for m in monthly_models])[0][0]
+    len_rows = []
+    len_changes = []
+    len_ties = []
+    len_prev_winner = None
+    for w in CONTACTS_GRID:
+        d = lens_calc(len_ai, w, 3, True)
+        mo = lens_calc(len_mo, w, 3, True)
+        d_ns = lens_calc(len_ai, w, 3, False)
+        mo_ns = lens_calc(len_mo, w, 3, False)
+        overall = lens_rank([(m, lens_calc(m, w, 3, True)) for m in CONTACT_MODELS])[0][0]
+        overall_ns = lens_rank([(m, lens_calc(m, w, 3, False)) for m in CONTACT_MODELS])[0][0]
+        if d["cost"] < mo["cost"]:
+            winner = "daily"
+        elif mo["cost"] < d["cost"]:
+            winner = "monthly"
+        else:
+            winner = "tie"
+            len_ties.append(w)
+        winner_ns = "daily" if d_ns["cost"] < mo_ns["cost"] else ("monthly" if mo_ns["cost"] < d_ns["cost"] else "tie")
+        continuous_daily = d["lenses"] / d["packSize"] * d["price"]
+        len_rows.append({
+            "w": w,
+            "daily": {"name": len_ai["genrank"]["name"], "display": len_ai["display_name_ko"],
+                      "worn_days": round(d["wornDays"], 2), "lenses": round(d["lenses"], 2),
+                      "packs": d["packs"], "pack_size": d["packSize"], "cost_krw": d["cost"],
+                      "cost_nosol_krw": d_ns["cost"], "packs_nosol": d_ns["packs"]},
+            "monthly": {"name": len_mo["genrank"]["name"], "display": len_mo["display_name_ko"],
+                        "packs": mo["packs"], "pack_size": mo["packSize"], "bottles": mo["bottles"],
+                        "cost_krw": mo["cost"], "cost_nosol_krw": mo_ns["cost"]},
+            "diff_krw": d["cost"] - mo["cost"],
+            "diff_nosol_krw": d_ns["cost"] - mo_ns["cost"],
+            "winner": winner,
+            "winner_nosol": winner_ns,
+            "overall_cheapest": overall["genrank"]["name"],
+            "overall_cheapest_nosol": overall_ns["genrank"]["name"],
+            "ceil_extra_krw": round(d["cost"] - continuous_daily, 0),
+        })
+        if len_prev_winner is not None and winner != len_prev_winner and "tie" not in (winner, len_prev_winner):
+            len_changes.append({"at_w": w, "from": len_prev_winner, "to": winner})
+        len_prev_winner = winner
+    len_on_boundary = next((r["w"] for r in len_rows if r["winner"] == "monthly"), None)
+    len_off_boundary = next((r["w"] for r in len_rows if r["winner_nosol"] == "monthly"), None)
+    # 직선 손익분기(팩 올림을 무시한 참고값): 한달용 비용 ÷ 매일 착용 원데이 비용 × 7일
+    daily_full_on = lens_calc(len_ai, 7, 3, True, False)["cost"]
+    daily_full_off = lens_calc(len_ai, 7, 3, False, False)["cost"]
+    mo_base_on = lens_calc(len_mo, 7, 3, True)["cost"]
+    mo_base_off = lens_calc(len_mo, 7, 3, False)["cost"]
+    len_breakeven_on = round(mo_base_on / daily_full_on * 7, 2)
+    len_breakeven_off = round(mo_base_off / daily_full_off * 7, 2)
+
+    # ---- CGM: 기간 1·2·3년 × 단품/꾸러미 · 센서 개수 올림 ----
+    cgm_ai = ai_top(CGM_MODELS)
+    cgm_win = cgm_rank([(m, cgm_calc(m, 3, False)) for m in CGM_MODELS])[0][0]
+    cgm_rows = []
+    cgm_changes = []
+    cgm_ties = {}
+    cgm_prev_cheapest = None
+    for years in CGM_GRID:
+        for bundle in (False, True):
+            priced = [(m, cgm_calc(m, years, bundle)) for m in CGM_MODELS]
+            ordered = cgm_rank(priced)
+            cheapest = ordered[0][0]
+            ai_pos = next(i + 1 for i, (m, _) in enumerate(ordered) if m is cgm_ai)
+            win_m, win_r = next(x for x in priced if x[0] is cgm_win)
+            ai_m, ai_r = next(x for x in priced if x[0] is cgm_ai)
+            cond = f"{years}년 · {'꾸러미' if bundle else '단품'}"
+            ties = [m["display_name_ko"] for m, r in priced if r["cost"] == win_r["cost"] and cgm_unverified(m) and m is not cgm_win]
+            p = win_r["pack"] if bundle else None
+            row = {
+                "years": years,
+                "bundle": bool(bundle),
+                "condition": cond,
+                "ai": {"name": ai_m["genrank"]["name"], "display": ai_m["display_name_ko"],
+                       "sensors": ai_r["sensors"], "cost_krw": ai_r["cost"]},
+                "winner": {"name": win_m["genrank"]["name"], "display": win_m["display_name_ko"],
+                           "sensors": win_r["sensors"], "cost_krw": win_r["cost"], "single_cost_krw": win_r["costSingle"],
+                           "pack": ({"packSize": p["best"]["packSize"], "pack_price_krw": p["best"]["price"],
+                                     "full": p["full"], "rest": p["rest"], "item": p["best"]["item"]} if p else None)},
+                "diff_krw": ai_r["cost"] - win_r["cost"],
+                "cheapest": cheapest["genrank"]["name"],
+                "ai_position": ai_pos,
+                "winner_is_cheapest": cheapest is cgm_win,
+                "unverified_ties": ties,
+                "order": [m["genrank"]["name"] for m, _ in ordered],
+            }
+            cgm_rows.append(row)
+            if ties:
+                cgm_ties[cond] = ties
+            if cgm_prev_cheapest is not None and cheapest is not cgm_prev_cheapest:
+                cgm_changes.append({"at": cond, "from": cgm_prev_cheapest["genrank"]["name"], "to": cheapest["genrank"]["name"]})
+            cgm_prev_cheapest = cheapest
+
+    return {
+        "meta": {
+            "title": "계단식 비용 우위 구간 — 사용량·착용일·기간별 올림 계산 결과",
+            "source_files": ["data/tco_verified_sources.json", "data/rank_products-*.json"],
+            "generated_by": "build.py build_stairs()",
+            "rules": [
+                "모든 비용은 build.py의 cgm_calc·printer_calc·lens_calc(assets/app.js와 같은 식)로 계산한다.",
+                "printer_calc_units: 잉크 1병·토너 1통을 통째로 사는 구매 단위 올림(ceil) 기준. printer_calc의 용량 비례 배분(검증 영수증 기본)과 함께 기록한다.",
+                "cgm: 필요 센서 수 = ceil(기간 일수 ÷ 착용일수). 꾸러미는 개당 단가가 가장 낮은 공식 꾸러미를 최대한 채우고 남는 수량은 단품가.",
+                "contacts: 원데이는 ceil(착용일수×양안 2개÷팩 수량) 팩 단위 올림, 한달용은 매월 교체(36개월×양안 2개=72개→6매 12팩)+관리액 36병(1병=1개월 가정).",
+                "우위 경계는 실제 팩·개수 올림 뒤 한달용이 원데이보다 저렴해지는 첫 정수 착용일(boundary_sol_on/boundary_sol_off)이다.",
+                "확인하지 못한 비용(null)은 0원으로 바꾸지 않는다(바로잰 Fit 보정 비용은 동률 1위로 보지 않음).",
+            ],
+        },
+        "categories": {
+            "products-electronics-printers": {
+                "comparison": "AI 최상위 문서 프린터 vs 진짜 유지비 1위 (월 출력량 50~500장 · 3년 36개월 · 동봉 잉크 차감)",
+                "winner_name": prn_win["genrank"]["name"], "ai_name": prn_ai["genrank"]["name"],
+                "grid": PRINTER_GRID, "rows": prn_rows, "changes": prn_changes,
+                "ties": [],
+            },
+            "products-health-contacts": {
+                "comparison": "AI 추천 1위 원데이 vs 최저가 한달용 (주 1~7일 · 3년 · 관리액 포함/제외)",
+                "winner_name": len_mo["genrank"]["name"], "ai_name": len_ai["genrank"]["name"],
+                "grid": CONTACTS_GRID, "rows": len_rows, "changes": len_changes, "ties": len_ties,
+                "boundary_sol_on": len_on_boundary, "boundary_sol_off": len_off_boundary,
+                "breakeven_days_sol_on": len_breakeven_on, "breakeven_days_sol_off": len_breakeven_off,
+            },
+            "products-health-monitors": {
+                "comparison": "AI 추천 1위 덱스콤 G7 vs 진짜 유지비 1위 (1·2·3년 × 단품/꾸러미 · 센서 개수 올림)",
+                "winner_name": cgm_win["genrank"]["name"], "ai_name": cgm_ai["genrank"]["name"],
+                "grid": CGM_GRID, "rows": cgm_rows, "changes": cgm_changes, "ties": [],
+                "unverified_ties": cgm_ties,
+            },
+        },
+    }
+
+
+def write_stairs():
+    d = build_stairs()
+    (DATA / "dominance_stairs.json").write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    return d
+
+
+# ==========================================================================
+# 1-c. 계단식 비용 우위 구간 HTML (상세 3개 페이지 · 질문형 페이지 공용)
+# ==========================================================================
+def sb_width_class(pct):
+    w = int(round(float(pct) / 5.0) * 5)
+    w = max(5, min(100, w)) if pct > 0 else 0
+    return f"sb-w{w}"
+
+
+def _units_short(u):
+    """구매 단위(올림) 텍스트 — 잉크젯은 색상별 병 수, 레이저는 통 수."""
+    units = u.get("ceil_units", u.get("units"))
+    if isinstance(units, list):
+        order = {"black": "검", "cyan": "청", "magenta": "자", "yellow": "황"}
+        return f"병 {sum(x['units'] for x in units)}개 (" + "·".join(f"{order.get(x['color'], x['color'])}{x['units']}" for x in units) + ")"
+    return f"토너 {units}통"
+
+
+def _stairs_printer_html(d, root):
+    rows = d["rows"]
+    w0, a0 = rows[0]["winner"], rows[0]["ai"]
+    w_short = short_display(w0["display"])
+    a_short = short_display(a0["display"])
+    max_bar = max(abs(r["ceil_diff_krw"]) for r in rows) or 1
+    ceil_diffs = [r["ceil_diff_krw"] for r in rows]
+    prop_diffs = [r["diff_krw"] for r in rows]
+    no_change = not d["changes"]
+    ai_positions = sorted({r["ai_position"] for r in rows})
+    all_win_cheap = all(r["winner_is_cheapest"] for r in rows)
+    if no_change:
+        result = (
+            f"결론: 검토한 {len(rows)}개 지점(월 {n_fmt(rows[0]['monthly'])}~{n_fmt(rows[-1]['monthly'])}장)에서 <b>우위 변화 없음</b> — "
+            f"<b>{esc(w_short)}</b>이 모든 구간 1위" + (f", AI 최상위 문서 프린터 {esc(a_short)}는 {ai_positions[0]}위" if len(ai_positions) == 1 else "") + "입니다. "
+            f"구매 단위 올림 기준 차액은 <b>+{krw(min(ceil_diffs))} ~ +{krw(max(ceil_diffs))}</b>(" 
+            f"용량 비례 배분 기준 +{krw(min(prop_diffs))} ~ +{krw(max(prop_diffs))})."
+        )
+    else:
+        result = f"결론: 검토한 구간에서 우위가 바뀝니다 — " + " · ".join(f"월 {c['at']}장 {c['kind']} {c['from']}→{c['to']}" for c in d["changes"])
+    segs = "".join(
+        f'<li class="dom-seg {"dom-win" if r["winner_is_cheapest"] else "dom-ai"}">'
+        f'<span class="dom-k">월 {n_fmt(r["monthly"])}장</span><span class="dom-v">{esc(short_display(r["winner"]["display"]))} 우세</span></li>'
+        for r in rows
+    )
+    trs = []
+    for r in rows:
+        w, a = r["winner"], r["ai"]
+        pct = abs(r["ceil_diff_krw"]) / max_bar * 100.0
+        trs.append(
+            f'<tr><th scope="row">월 {n_fmt(r["monthly"])}장<small>3년 {n_fmt(r["total_pages"])}장</small></th>'
+            f'<td class="num"><b>{krw(w["ceil_krw"])}</b><small>올림 {esc(_units_short(w))} · 비례 {krw(w["cost_krw"])}</small></td>'
+            f'<td class="num"><b>{krw(a["ceil_krw"])}</b><small>올림 {esc(_units_short(a))} · 비례 {krw(a["cost_krw"])}</small></td>'
+            f'<td class="num"><b>+{krw(r["ceil_diff_krw"])}</b><small>비례 +{krw(r["diff_krw"])}</small></td>'
+            f'<td class="bar-cell"><span class="sb-bar"><span class="sb-fill sb-pos {sb_width_class(pct)}"></span></span></td>'
+            f'<td><span class="chip-win">{esc(short_display(r["cheapest_display"]))} 1위</span></td></tr>'
+        )
+    laser_rows = [r for r in rows if r.get("laser")]
+    laser_txt = ""
+    if laser_rows:
+        picks = [r for r in laser_rows if r["monthly"] in (50, 100, 200, 300, 500)]
+        laser_txt = (
+            f'<p class="stair-note"><b>참고 — {esc(short_display(laser_rows[0]["laser"]["display"]))} (흑백 레이저, 올림 기준):</b> '
+            + " · ".join(f'월 {n_fmt(r["monthly"])}장 {krw(r["laser"]["ceil_krw"])}(토너 {r["laser"]["ceil_units"]}통)' for r in picks)
+            + " — 검토한 모든 구간에서 가장 비쌉니다. 용량 비례 배분으로도 "
+            + krw(laser_rows[0]["laser"]["cost_krw"]) + "(월 50장)~" + krw(laser_rows[-1]["laser"]["cost_krw"]) + "(월 500장)으로 최고가입니다.</p>"
+        )
+    return f'''  <section class="stair-box paper" id="stairs" aria-labelledby="stairs-title">
+    <p class="section-label">STAIRCASE · 계단식 비용 우위 구간 (구매 단위 올림)</p>
+    <h2 class="stair-title" id="stairs-title">월 출력량 50~500장 — 3년 비용과 우위는 어디서 바뀌나</h2>
+    <p class="stair-deck">잉크 1병·토너 1통을 통째로 사는 <b>구매 단위 올림</b> 기준으로 계산했습니다. 검증 영수증의 기본 계산(잉크 용량 비례 배분)을 함께 표시합니다. 비교: AI 최상위 문서 프린터 <b>{esc(a_short)}</b> vs 진짜 유지비 1위 <b>{esc(w_short)}</b> (+ 참고: 흑백 레이저). 3년 = 36개월 · 동봉 잉크 차감 · 모든 페이지가 4색을 쓰는 복합 문서 1장 기준.</p>
+    <p class="stair-result" id="stair-result">{result}</p>
+    <ol class="dom-strip" aria-label="월 출력량 구간별 우위">{segs}</ol>
+    <div class="table-scroll">
+      <table class="stair-table">
+        <thead><tr><th scope="col">월 출력량 · 3년</th><th scope="col">진짜 1위 {esc(w_short)}<small>올림 / 비례</small></th><th scope="col">AI 최상위 문서 {esc(a_short)}<small>올림 / 비례</small></th><th scope="col">차액 (AI − 진짜 1위)</th><th scope="col" class="bar-head" aria-label="차액 막대">차액 막대</th><th scope="col">우위</th></tr></thead>
+        <tbody>
+{chr(10).join(trs)}
+        </tbody>
+      </table>
+    </div>
+    <p class="stair-note"><b>어디서 계단이 생기나:</b> 캐논 G3910은 동봉 잉크(흑백 6,000매·컬러 각 7,000매)를 다 쓴 <b>월 200장</b>부터 추가 병이 필요하고(₩249,080), 브라더 DCP-T730DW는 컬러 동봉(각 5,000매)이 먼저 떨어지는 <b>월 150장</b>부터 추가 병이 필요합니다(₩335,000). 그 전에는 본체 가격 차이 ₩110,000이 그대로 차액입니다. 검증 영수증의 기본 계산은 용량 비례 배분(비례)이라 월 100장에서는 두 방식이 같고(₩189,000 · ₩299,000), 월 200·300장에서는 올림 계산이 더 보수적입니다(삼성 SL-M2030W도 월 100장 올림 4통 ₩590,900으로 데이터의 ceil_cost_3y_100_krw와 일치).</p>
+    {laser_txt}
+    <p class="stair-note"><b>미확인·제외:</b> 자동 노즐·헤드 청소 잉크(브라더·엡손, 수치 미확인), 캐논 G3910 동봉 잉크가 정품 1병 정량인지 여부(동봉 미차감 보수적 대안 병기), 삼성 SL-M2030W 드럼 등 기타 소모품(null). GenRank AI 추천 1위는 포토프린터 캐논 SELPHY CP1500이라 문서 비교에서 제외하고 사진 월 20장 별도 영수증(₩480,000)으로 분리했습니다.</p>
+    <p class="stair-links"><a href="{root}q/printer-volume-cost/">질문형 페이지 — 프린터 월 출력량에 따라 3년 유지비 순위가 달라질까? →</a> · <a href="{root}printer/">프린터 3년 영수증·계산기 →</a></p>
+  </section>
+'''
+
+
+def _stairs_contacts_html(d, root):
+    rows = d["rows"]
+    d0, m0 = rows[0]["daily"], rows[0]["monthly"]
+    _dm = next(m for m in CONTACT_MODELS if m["genrank"]["name"] == d0["name"])
+    _mm = next(m for m in CONTACT_MODELS if m["genrank"]["name"] == m0["name"])
+    _d_price = _dm["price"]["price_krw"]
+    _m_price = _mm["price"]["price_krw"]
+    _d_pack = _dm["pack"]["lenses_per_pack"]
+    _sol_price = SOLUTION["price_krw"]
+    d_short, m_short = lens_display_short(d0["display"]), lens_display_short(m0["display"])
+    max_bar = max(abs(r["diff_krw"]) for r in rows) or 1
+    diffs = [r["diff_krw"] for r in rows]
+    w_change = [c for c in d["changes"]]
+    on_b, off_b = d["boundary_sol_on"], d["boundary_sol_off"]
+    r1 = next(r for r in rows if r["w"] == 1)
+    r2 = next((r for r in rows if r["w"] == 2), None)
+    if w_change:
+        result = (
+            f"결론: 관리액 포함 시 경계는 <b>주 {on_b}일</b> — 주 1일은 원데이 <b>{krw(r1['daily']['cost_krw'])}</b>가 한달용 {krw(r1['monthly']['cost_krw'])}보다 "
+            f"{krw(-r1['diff_krw'])} 싸고, " + (f"주 {r2['w']}일부터 한달용 <b>{krw(r2['monthly']['cost_krw'])}</b>이 원데이 {krw(r2['daily']['cost_krw'])}보다 {krw(r2['diff_krw'])} 쌉니다. " if r2 else "") + ""
+            f"팩 단위 올림 때문에 직선 손익분기(주 {d['breakeven_days_sol_on']}일)가 아니라 정수 착용일 경계는 <b>주 {on_b}일</b>입니다. "
+            f"관리액을 빼면 한달용 {krw(r1['monthly']['cost_nosol_krw'])}이 주 1일 원데이 {krw(r1['daily']['cost_nosol_krw'])}부터 이미 더 싸서(직선 손익분기 주 {d['breakeven_days_sol_off']}일 → 팩 올림으로 경계가 앞당겨짐) 경계는 <b>주 {off_b}일</b>입니다."
+        )
+    else:
+        result = f"결론: 검토한 주 1~7일 범위에서 우위 변화가 없습니다."
+    segs = "".join(
+        f'<li class="dom-seg {"dom-ai" if r["winner"] == "daily" else ("dom-win" if r["winner"] == "monthly" else "dom-tie")}">'
+        f'<span class="dom-k">주 {r["w"]}일</span><span class="dom-v">{"원데이 우세" if r["winner"] == "daily" else ("한달용 우세" if r["winner"] == "monthly" else "동률")}</span></li>'
+        for r in rows
+    )
+    trs = []
+    for r in rows:
+        dd, mm = r["daily"], r["monthly"]
+        pct = abs(r["diff_krw"]) / max_bar * 100.0
+        sign = "+" if r["diff_krw"] > 0 else ("−" if r["diff_krw"] < 0 else "±")
+        win_chip = (
+            '<span class="chip-ai">원데이 우세</span>' if r["winner"] == "daily" else
+            ('<span class="chip-win">한달용 우세</span>' if r["winner"] == "monthly" else '<span class="chip-tie">동률</span>')
+        )
+        trs.append(
+            f'<tr><th scope="row">주 {r["w"]}일<small>착용 {trim_num(dd["worn_days"])}일 · 양안 {trim_num(dd["lenses"])}개</small></th>'
+            f'<td class="num"><b>{krw(dd["cost_krw"])}</b><small>{dd["packs"]}팩({_d_pack}매) × {krw(_d_price)}</small></td>'
+            f'<td class="num"><b>{krw(mm["cost_krw"])}</b><small>{mm["packs"]}팩({mm["pack_size"]}매) {krw(_m_price)} + 관리액 {mm["bottles"]}병 {krw(_sol_price * mm["bottles"])}</small></td>'
+            f'<td class="num"><b>{sign}{krw(abs(r["diff_krw"]))}</b><small>원데이 − 한달용</small></td>'
+            f'<td class="bar-cell"><span class="sb-bar"><span class="sb-fill {"sb-pos" if r["diff_krw"] > 0 else "sb-neg"} {sb_width_class(pct)}"></span></span></td>'
+            f'<td>{win_chip}</td></tr>'
+        )
+    nosol_txt = " · ".join(f"주 {r['w']}일 {krw(r['daily']['cost_nosol_krw'])} vs 한달용 {krw(r['monthly']['cost_nosol_krw'])}" for r in rows if r["w"] in (1, 2))
+    return f'''  <section class="stair-box paper" id="stairs" aria-labelledby="stairs-title">
+    <p class="section-label">STAIRCASE · 계단식 비용 우위 구간 (팩 단위 올림)</p>
+    <h2 class="stair-title" id="stairs-title">주 착용일 1~7일 — 한달용이 원데이보다 싸지는 정확한 경계</h2>
+    <p class="stair-deck">원데이는 착용일수에 비례해 필요 렌즈를 구하고 <b>30매 팩 단위로 올림</b>하며, 한달용은 착용일수와 무관하게 매월 교체(36개월 × 양안 2개 = 72개 → 6매 12팩) + 관리액 36병(1병 = 1개월 가정)으로 계산했습니다. 비교: AI 추천 1위 원데이 <b>{esc(d_short)}</b> vs 최저가 한달용 <b>{esc(m_short)}</b> · 3년(1,095일) · 양안 착용.</p>
+    <p class="stair-result" id="stair-result">{result}</p>
+    <ol class="dom-strip" aria-label="주 착용일별 우위">{segs}</ol>
+    <div class="table-scroll">
+      <table class="stair-table">
+        <thead><tr><th scope="col">주 착용일 · 3년</th><th scope="col">AI 1위 원데이 {esc(d_short)}<small>30매 팩 올림</small></th><th scope="col">한달용 {esc(m_short)}<small>관리액 포함</small></th><th scope="col">차액 (원데이 − 한달용)</th><th scope="col" class="bar-head" aria-label="차액 막대">차액 막대</th><th scope="col">우위</th></tr></thead>
+        <tbody>
+{chr(10).join(trs)}
+        </tbody>
+      </table>
+    </div>
+    <p class="stair-note"><b>팩 올림의 효과:</b> 주 1일은 착용 {trim_num(r1['daily']['worn_days'])}일 × 양안 2개 = {trim_num(r1['daily']['lenses'])}개 → ⌈{trim_num(r1['daily']['lenses'])} ÷ {_d_pack}⌉ = {r1['daily']['packs']}팩({r1['daily']['packs'] * _d_pack}매)으로 올림 계산합니다. 비례라면 {krw(round(r1['daily']['lenses'] / _d_pack * _d_price))}이지만 팩 올림으로 {krw(r1['daily']['cost_krw'])}(+{krw(r1['ceil_extra_krw'])})입니다. 검토한 7개 지점에서 동률은 없습니다(diff 0원 없음). 관리액 제외 시: {nosol_txt} — 주 1일부터 한달용이 더 쌉니다.</p>
+    <p class="stair-note"><b>미확인·가정:</b> 관리액 1병 = 1개월은 제조사 공식 문구가 아닌 계산 가정(미확인), 렌즈는 근시용 안경원 공개 예약 판매가(매장 수령·예약 기준)이며 검안·상담 비용과 쿠폰·배송비는 범위 밖입니다. 한달용 3종 중에서는 아큐브 비타가 가장 싸고, 주 1일 전체 5종 중에서도 원데이 아큐브 오아시스가 가장 쌉니다.</p>
+    <p class="stair-links"><a href="{root}q/contacts-days-cost/">질문형 페이지 — 콘택트렌즈, 주 몇 일부터 한달용이 원데이보다 쌀까? →</a> · <a href="{root}contacts/">콘택트렌즈 3년 영수증·계산기 →</a></p>
+  </section>
+'''
+
+
+def lens_display_short(display):
+    """표시용 짧은 이름 — '아큐브 오아시스 1-Day with HydraLuxe (원데이)' → '아큐브 오아시스 1-Day'."""
+    s = display.split(" (")[0]
+    return s.replace(" with HydraLuxe", "")
+
+
+def _stairs_cgm_html(d, root):
+    rows = d["rows"]
+    a0, w0 = rows[0]["ai"], rows[0]["winner"]
+    a_short, w_short = short_display(a0["display"]), short_display(w0["display"])
+    max_bar = max(abs(r["diff_krw"]) for r in rows) or 1
+    diffs = [r["diff_krw"] for r in rows]
+    no_change = not d["changes"]
+    if no_change:
+        result = (
+            f"결론: 검토한 범위({len(rows)}개 조건 — 1·2·3년 × 단품/꾸러미)에서 <b>우위 변화 없음</b> — "
+            f"<b>{esc(w_short)}</b>가 모든 조건에서 1위이고 AI 추천 1위 <b>{esc(a_short)}</b>는 모든 조건에서 최고가입니다. "
+            f"차액은 <b>+{krw(min(diffs))}</b>(1년 단품)에서 <b>+{krw(max(diffs))}</b>(3년 꾸러미)까지 벌어집니다."
+        )
+    else:
+        result = "결론: 검토한 구간에서 우위가 바뀝니다 — " + " · ".join(f"{c['at']} {c['from']}→{c['to']}" for c in d["changes"])
+    segs = "".join(
+        f'<li class="dom-seg {"dom-win" if r["winner_is_cheapest"] else "dom-ai"}">'
+        f'<span class="dom-k">{esc(r["condition"])}</span><span class="dom-v">{esc(short_display(r["winner"]["display"]))} 우세</span></li>'
+        for r in rows
+    )
+    trs = []
+    for r in rows:
+        a, w = r["ai"], r["winner"]
+        pct = abs(r["diff_krw"]) / max_bar * 100.0
+        pk = w.get("pack")
+        if pk:
+            wsub = f"꾸러미 {pk['packSize']}개 {pk['full']}팩({krw(pk['pack_price_krw'])}) + 단품 {pk['rest']}개" if pk["rest"] else f"꾸러미 {pk['packSize']}개 {pk['full']}팩({krw(pk['pack_price_krw'])})"
+        else:
+            wsub = f"{w['sensors']}개 × {krw(w['cost_krw'] // w['sensors'])}"
+        trs.append(
+            f'<tr><th scope="row">{esc(r["condition"])}</th>'
+            f'<td class="num"><b>{krw(a["cost_krw"])}</b><small>센서 {a["sensors"]}개</small></td>'
+            f'<td class="num"><b>{krw(w["cost_krw"])}</b><small>센서 {w["sensors"]}개 · {esc(wsub)}</small></td>'
+            f'<td class="num"><b>+{krw(r["diff_krw"])}</b><small>AI 1위 − 진짜 1위</small></td>'
+            f'<td class="bar-cell"><span class="sb-bar"><span class="sb-fill sb-pos {sb_width_class(pct)}"></span></span></td>'
+            f'<td><span class="chip-win">{esc(short_display(r["cheapest"]))} 1위</span></td></tr>'
+        )
+    tie_txt = ""
+    if d.get("unverified_ties"):
+        tie_txt = (
+            '<p class="stair-note"><b>동률 주의 — 바로잰 Fit:</b> 센서 73개 · ₩6,205,000(3년 단품)으로 케어센스 에어 단품과 같은 금액이지만, '
+            '보정용 혈당측정기·혈당검사지 비용이 공식 출처로 확인되지 않아(null) 0원으로 계산하지 않았습니다. 실제 지출은 이보다 크므로 <b>동률 1위로 보지 않습니다</b>.</p>'
+        )
+    return f'''  <section class="stair-box paper" id="stairs" aria-labelledby="stairs-title">
+    <p class="section-label">STAIRCASE · 계단식 비용 우위 구간 (센서 개수 올림)</p>
+    <h2 class="stair-title" id="stairs-title">기간 1·2·3년 × 단품/꾸러미 — 센서 개수 올림 기준 우위</h2>
+    <p class="stair-deck">필요 센서 수 = ⌈기간 일수 ÷ 공식 착용일수⌉로 올림하고, 꾸러미는 개당 단가가 가장 낮은 공식 꾸러미를 최대한 채운 뒤 남는 수량은 단품가로 계산했습니다. 비교: AI 추천 1위 <b>{esc(a_short)}</b> vs 진짜 유지비 1위 <b>{esc(w_short)}</b> · 비급여 공식 판매가.</p>
+    <p class="stair-result" id="stair-result">{result}</p>
+    <p class="med-note" role="note"><b>의료기기 안내</b>{CGM_DISCLAIMER}</p>
+    <ol class="dom-strip" aria-label="기간·꾸러미 조건별 우위">{segs}</ol>
+    <div class="table-scroll">
+      <table class="stair-table">
+        <thead><tr><th scope="col">기간 · 꾸러미</th><th scope="col">AI 1위 {esc(a_short)}<small>센서 개수 올림</small></th><th scope="col">진짜 1위 {esc(w_short)}<small>센서 개수 올림 · 꾸러미</small></th><th scope="col">차액 (AI − 진짜 1위)</th><th scope="col" class="bar-head" aria-label="차액 막대">차액 막대</th><th scope="col">우위</th></tr></thead>
+        <tbody>
+{chr(10).join(trs)}
+        </tbody>
+      </table>
+    </div>
+    {tie_txt}
+    <p class="stair-note"><b>미확인·미반영:</b> 요양비 지급률·본인부담(별표 5·6)은 판독하지 않아 비급여 판매가에서 차감하지 않았고, 덱스콤 G7의 사용 10일 후 유예 12시간도 보수적으로 반영하지 않았습니다. 꾸러미 구성: 케어센스 에어 6개(90일용) {krw(450000)} = 개당 ₩75,000(단품 ₩85,000) · 덱스콤 G7은 3개·10개 꾸러미도 개당 ₩100,000으로 단품과 같습니다.</p>
+    <p class="stair-links"><a href="{root}q/cgm-3year-cost/">질문형 페이지 — CGM 연속혈당측정기, AI 추천 1위가 3년 비용도 가장 쌀까? →</a> · <a href="{root}cgm/">CGM 3년 영수증·계산기 →</a></p>
+  </section>
+'''
+
+
+def stairs_section_html(cat_key, root):
+    ST = load_json("dominance_stairs.json")
+    d = ST["categories"][cat_key]
+    if cat_key == "products-electronics-printers":
+        return _stairs_printer_html(d, root)
+    if cat_key == "products-health-contacts":
+        return _stairs_contacts_html(d, root)
+    return _stairs_cgm_html(d, root)
+
+
+# ==========================================================================
 # 2. 공통 조각 (스파크라인 · 출처 링크 · 헤더/푸터 · head)
 # ==========================================================================
 def sparkline(cat_key, model_name):
@@ -1029,6 +1486,68 @@ def build_landing():
       <p class="hd-others">다른 카테고리 3년 차액 — {hero_others}</p>
     </div>'''
 
+    # 질문형 프레이밍 + same_budget_years 전면 배치 (data/genrank_derived.json·dominance_stairs.json 값 그대로)
+    _drv = load_json("genrank_derived.json")["categories"]
+    _st = load_json("dominance_stairs.json")["categories"]
+    _hero_q = "「AI 추천 1위, 내 사용량에서도 쌀까?」"
+    _hero_sub = "「같은 기간·같은 가정에서 사용량을 바꿔 본 3년 비용 비교」"
+    _sb_specs = [
+        ("products-health-monitors", "CGM"),
+        ("products-electronics-printers", "프린터"),
+        ("products-health-contacts", "콘택트렌즈"),
+    ]
+    _sb_items = []
+    for _k, _short in _sb_specs:
+        _c = _drv[_k]["comparison"]
+        _sb_items.append((
+            _short, _c["same_budget_years"],
+            f'{short_display(_c["benchmark"]["display"])} {krw(_c["benchmark"]["cost_3y_krw"])} → {short_display(_c["winner"]["display"])} {krw(_c["winner"]["cost_3y_krw"])}',
+        ))
+    _sb_lis = "".join(
+        f'<li class="hb-item"><span class="hb-cat">{esc(s)}</span> <b class="hb-years">{dec_fmt(y, 1)}년</b> <span class="hb-note">{esc(n)}</span></li>'
+        for s, y, n in _sb_items
+    )
+    hero_budget_html = f'''    <div class="hero-budget" id="same-budget" role="group" aria-label="AI 1위 3년 예산이면 진짜 1위를 쓸 수 있는 기간">
+      <p class="hb-label">SAME BUDGET · AI 1위 3년 예산이면 진짜 1위를</p>
+      <ul class="hb-list">{_sb_lis}</ul>
+      <p class="hb-src">계산: AI 1위 3년 총비용 ÷ 진짜 1위 3년 총비용 × 3년 (기본 조건 · 공식 판매가 {COLLECTED} · GenRank.com {WEEK} 주차)</p>
+    </div>'''
+
+    # 질문형 페이지 3개로 바로 가는 내부 링크 섹션
+    _st_l = _st["products-health-contacts"]["rows"]
+    _st_p = _st["products-electronics-printers"]["rows"]
+    _st_c = _st["products-health-monitors"]["rows"]
+    _c_r3s = next(r for r in _st_c if r["years"] == 3 and not r["bundle"])
+    _p_r100 = next(r for r in _st_p if r["monthly"] == 100)
+    _l_r1, _l_r2, _l_r7 = _st_l[0], _st_l[1], _st_l[-1]
+    _ceil_diffs_p = [r["ceil_diff_krw"] for r in _st_p]
+    _qs_cards = [
+        ("CGM · 3년", "q/cgm-3year-cost/", "CGM 연속혈당측정기, AI 추천 1위가 3년 비용도 가장 쌀까?",
+         f'아니요 — AI 추천 1위 {esc(short_display(_c_r3s["ai"]["display"]))} {krw(_c_r3s["ai"]["cost_krw"])} vs 진짜 1위 {esc(short_display(_c_r3s["winner"]["display"]))} {krw(_c_r3s["winner"]["cost_krw"])} (+{krw(_c_r3s["diff_krw"])}). 1·2·3년·단품/꾸러미 검토 범위에서 우위 변화 없음, 바로잰 Fit 보정비 별도·미확인(0원 아님).'),
+        ("프린터 · 월 출력량", "q/printer-volume-cost/", "프린터 월 출력량에 따라 3년 유지비 순위가 달라질까?",
+         f'달라지지 않습니다 — 월 50~500장 8개 지점 모두 {esc(short_display(_p_r100["winner"]["display"]))} {krw(_p_r100["winner"]["cost_krw"])}(월 100장)이 AI 최상위 문서 {esc(short_display(_p_r100["ai"]["display"]))} {krw(_p_r100["ai"]["cost_krw"])}보다 저렴(+{krw(_p_r100["diff_krw"])}). 구매 단위 올림 차액 +{krw(min(_ceil_diffs_p))}~+{krw(max(_ceil_diffs_p))}.'),
+        ("콘택트렌즈 · 주 착용일", "q/contacts-days-cost/", "콘택트렌즈, 주 몇 일부터 한달용이 원데이보다 쌀까?",
+         f'관리액 포함 시 주 {_st["products-health-contacts"]["boundary_sol_on"]}일부터 — 주 1일은 원데이 {krw(_l_r1["daily"]["cost_krw"])} < 한달용 {krw(_l_r1["monthly"]["cost_krw"])}, 주 2일부터 한달용 {krw(_l_r2["monthly"]["cost_krw"])} < 원데이 {krw(_l_r2["daily"]["cost_krw"])}. 30매 팩 올림 반영, 관리액 제외 시 주 1일부터 한달용 우세.'),
+    ]
+    _qs_html = "\n".join(
+        f'      <a class="qs-card paper" href="{href}"><span class="qs-tag">{esc(tag)}</span>'
+        f'<span class="qs-q">{esc(q)}</span><span class="qs-a">{ans}</span><span class="qs-go">첫 화면 답 보기 →</span></a>'
+        for tag, href, q, ans in _qs_cards
+    )
+    questions_html = f'''  <section class="section qs-section" id="questions" aria-labelledby="questions-title">
+    <div class="section-head">
+      <div>
+        <p class="section-label">QUESTIONS · 질문으로 찾기</p>
+        <h2 class="section-title" id="questions-title">궁금한 질문 하나로 바로 답 보기</h2>
+        <p class="section-deck">각 질문 페이지는 첫 화면에서 조건 칩 · A vs B 비용과 차액 · 우위 변화 · 출처와 미확인 항목을 먼저 보여 주고, 아래에서 계단식 우위 구간 표와 상세 영수증·계산기로 이어집니다.</p>
+      </div>
+    </div>
+    <div class="qs-list">
+{_qs_html}
+    </div>
+  </section>
+'''
+
     # 첫 화면 상단 '이번 주 바뀐 것' 요약 카드 — 이번 주 순위 변동 TOP 모델 + 주간 유지비 역전 여부
     _cat_short = {"products-health-monitors": "CGM", "products-electronics-printers": "프린터", "products-health-contacts": "콘택트렌즈"}
     all_moves = []
@@ -1305,9 +1824,11 @@ def build_landing():
 <main id="main" class="wrap">
   <section class="hero">
     <p class="kicker">GENRANK.COM 개발·영상 공모전 2027 출품작 · 데이터 기준일 {COLLECTED}</p>
+    <p class="hero-q" id="hero-q">{_hero_q}</p>
     <h1>AI가 1위로 추천해 준 제품,<br>3년 내내 내 지갑에서도 <em>진짜 1위</em>일까?</h1>
-    <p class="deck">GenRank.com의 AI 추천 순위에 <strong>공식 판매가·교체 주기·소모품 비용</strong>을 붙여 3년 총비용(TCO)을 다시 계산했습니다. 세 장의 영수증에서 순위가 뒤집혔습니다.</p>
+    <p class="deck">{_hero_sub} — GenRank.com AI 추천 순위에 <strong>공식 판매가·교체 주기·소모품 비용</strong>을 붙여 다시 계산한 3년 총비용(TCO). 세 장의 영수증에서 순위가 뒤집혔습니다.</p>
 {hero_diff_html}
+{hero_budget_html}
 {this_week_html}
 {quick_box}
     <p class="hero-note">※ GenRank.com 순위는 AI 서비스가 추천한 정도를 집계한 순위로, 제품의 품질이나 판매량 순위가 아닙니다.</p>
@@ -1390,6 +1911,7 @@ def build_landing():
     <p class="cat-note">프린터는 AI 1위 {esc(prn_ai_all['display_name_ko'])}이 포토프린터라 문서 비교에서 제외했고, 사진 월 20장 기준 별도 영수증(3년 {krw(r_photo['cost'])})으로 분리했습니다.</p>
   </section>
 
+{questions_html}
   <section class="section" aria-labelledby="how-title">
     <div class="section-head">
       <div>
@@ -1880,6 +2402,7 @@ def build_cgm():
       </section>
     </div>
   </div>
+{stairs_section_html(cat_key, root)}
 </main>
 {site_footer(root)}
 {json_script(cgm_js_data())}
@@ -2186,6 +2709,7 @@ def build_printer():
 {next_actions_html(root, cat_key)}
     </div>
   </div>
+{stairs_section_html(cat_key, root)}
 </main>
 {site_footer(root)}
 {json_script(printer_js_data())}
@@ -2457,6 +2981,7 @@ def build_contacts():
       </section>
     </div>
   </div>
+{stairs_section_html(cat_key, root)}
 </main>
 {site_footer(root)}
 {json_script(contacts_js_data())}
@@ -2738,10 +3263,347 @@ def build_method():
 
 
 # ==========================================================================
+# 7-b. 질문형 개별 페이지 3개 (q/cgm-3year-cost · q/printer-volume-cost · q/contacts-days-cost)
+#   첫 화면 4요소: ① 질문 H1 ② 조건 칩 ③ A vs B 비용·차액·우위 변화 ④ 출처·미확인
+#   아래: 계단식 우위 구간 표 + 상세 영수증·계산기·관련 카테고리 내부 링크
+# ==========================================================================
+def _q_src(sid, text):
+    return src_link(sid, text) if sid in SOURCES else ""
+
+
+def _q_breadcrumb(root, label):
+    return (
+        f'  <nav class="breadcrumb" aria-label="현재 위치"><a href="{root}">고른 뒤 3년</a>'
+        f'<span aria-hidden="true">/</span><a href="{root}#questions">질문으로 찾기</a>'
+        f'<span aria-hidden="true">/</span><span>{esc(label)}</span></nav>'
+    )
+
+
+def _q_link_grid(root, items):
+    return "\n".join(
+        f'      <a class="q-link paper" href="{href}"><b>{esc(t)}</b><span>{esc(s)}</span><span class="q-link-go">열기 →</span></a>'
+        for href, t, s in items
+    )
+
+
+def _q_related_html(root, cur):
+    rel = [
+        ("cgm", f"{root}q/cgm-3year-cost/", "CGM 연속혈당측정기, AI 추천 1위가 3년 비용도 가장 쌀까?"),
+        ("printer", f"{root}q/printer-volume-cost/", "프린터 월 출력량에 따라 3년 유지비 순위가 달라질까?"),
+        ("contacts", f"{root}q/contacts-days-cost/", "콘택트렌즈, 주 몇 일부터 한달용이 원데이보다 쌀까?"),
+    ]
+    qitems = "".join(
+        f'      <a class="q-rel-link" href="{href}">{esc(t)} →</a>' for k, href, t in rel if k != cur
+    )
+    cats = [("cgm", f"{root}cgm/", "CGM 3년 영수증"), ("printer", f"{root}printer/", "프린터 3년 영수증"), ("contacts", f"{root}contacts/", "콘택트렌즈 3년 영수증")]
+    citems = "".join(
+        f'      <a class="q-rel-link" href="{href}">{esc(t)} →</a>' for k, href, t in cats if k != cur
+    )
+    return f'''  <section class="section q-rel-sec" aria-labelledby="rel-title">
+    <div class="section-head"><div><p class="section-label">RELATED · 관련 질문·카테고리</p><h2 class="section-title" id="rel-title">다른 질문도 확인해 보세요</h2></div></div>
+    <div class="q-rel-grid">
+      <div class="q-rel-col paper"><h3>다른 질문</h3>
+{qitems}
+      </div>
+      <div class="q-rel-col paper"><h3>관련 카테고리 영수증·계산기</h3>
+{citems}
+      <a class="q-rel-link" href="{root}method/">계산식·공식 출처 50건·미확인 항목 →</a>
+      <a class="q-rel-link" href="{root}#questions">메인 질문 목록 →</a>
+      </div>
+    </div>
+  </section>'''
+
+
+def build_q_cgm():
+    root = "../../"
+    cat_key = "products-health-monitors"
+    ST = load_json("dominance_stairs.json")["categories"][cat_key]
+    DRV = load_json("genrank_derived.json")["categories"][cat_key]
+    rows = ST["rows"]
+    r3s = next(r for r in rows if r["years"] == 3 and not r["bundle"])
+    r3b = next(r for r in rows if r["years"] == 3 and r["bundle"])
+    r1s = next(r for r in rows if r["years"] == 1 and not r["bundle"])
+    ai_name, win_name = r3s["ai"]["name"], r3s["winner"]["name"]
+    ai_m = next(m for m in CGM_MODELS if m["genrank"]["name"] == ai_name)
+    win_m = next(m for m in CGM_MODELS if m["genrank"]["name"] == win_name)
+    ai_short = short_display(r3s["ai"]["display"])
+    win_short = short_display(r3s["winner"]["display"])
+    same_budget = DRV["comparison"]["same_budget_years"]
+    diff3, diff3b = r3s["diff_krw"], r3b["diff_krw"]
+    if ST["changes"]:
+        change_txt = "검토한 구간에서 우위가 바뀝니다 — " + " · ".join(f"{c['at']} {c['from']}→{c['to']}" for c in ST["changes"])
+    else:
+        change_txt = (
+            f"검토한 범위(1·2·3년 × 단품/꾸러미 {len(rows)}개 조건)에서 <b>우위 변화 없음</b> — "
+            f"{esc(win_short)}가 모든 조건에서 1위, AI 추천 1위 {esc(ai_short)}는 모든 조건에서 최고가. "
+            f"차액은 +{krw(r1s['diff_krw'])}(1년 단품)에서 +{krw(diff3b)}(3년 꾸러미)까지 벌어지고, 바로잰 Fit은 센서 가격만 같을 뿐 보정 비용이 <b>별도·미확인(null)</b>이라 동률 1위로 보지 않습니다."
+        )
+    title = "CGM 연속혈당측정기, AI 추천 1위가 3년 비용도 가장 쌀까? — 고른 뒤 3년"
+    desc = (
+        f"3년(1,095일) 연속 사용 기준 CGM 4종 3년 비용. AI 추천 1위 {ai_short} {krw(r3s['ai']['cost_krw'])} vs 진짜 1위 {win_short} {krw(r3s['winner']['cost_krw'])}, "
+        f"차액 +{krw(diff3)}. 1·2·3년·단품/꾸러미 모두 우위 변화 없음, 바로잰 Fit 보정비 별도·미확인. " + CGM_DISCLAIMER
+    )
+    ld = {
+        "@context": "https://schema.org", "@type": "WebPage", "name": title, "description": desc,
+        "url": SITE_URL + "q/cgm-3year-cost/", "inLanguage": "ko-KR", "dateModified": COLLECTED,
+        "isBasedOn": GENRANK_CAT + cat_key,
+    }
+    ai_rank = ai_m["genrank"]["rank"]
+    win_rank = win_m["genrank"]["rank"]
+    src_links = " · ".join(x for x in [
+        _q_src(win_m["price"]["source"], f"{win_short} 공식 판매가"),
+        _q_src(win_m.get("wear_days_source"), f"{win_short} 착용일수"),
+        _q_src(win_m["bulk_options"][0]["source"] if win_m.get("bulk_options") else None, f"{win_short} 꾸러미 판매가"),
+        _q_src(ai_m["price"]["source"], f"{ai_short} 판매가"),
+        f'<a href="{GENRANK_CAT}{cat_key}" target="_blank" rel="noopener noreferrer">GenRank.com CGM 순위</a>',
+    ] if x)
+    body = f'''{site_header(root, "q-cgm", None)}
+<main id="main" class="wrap q-page">
+{_q_breadcrumb(root, "CGM 3년 비용")}
+  <header class="page-hero q-hero">
+    <p class="kicker">QUESTION · 연속혈당측정기(CGM) · 3년 총비용 · 데이터 기준일 {COLLECTED}</p>
+    <h1 class="page-title q-title" id="q-title">CGM 연속혈당측정기,<br>AI 추천 1위가 3년 비용도 가장 쌀까?</h1>
+    <ul class="cond-chips" id="q-cond" aria-label="계산 조건">
+      <li class="chip">3년(1,095일)</li>
+      <li class="chip">매일 연속 착용 · 센서 10~15일 교체</li>
+      <li class="chip">센서 개수 올림 ⌈1,095 ÷ 착용일⌉</li>
+      <li class="chip">비급여 공식 판매가 {COLLECTED}</li>
+      <li class="chip">GenRank.com {WEEK} 주차</li>
+    </ul>
+    <div class="q-answer paper" id="q-answer" role="group" aria-label="질문의 답 — CGM 3년 비용 비교">
+      <div class="qa-grid">
+        <div class="qa-card qa-ai"><p class="qa-tag">AI 추천 1위 · GenRank #{ai_rank}</p><p class="qa-model">{esc(ai_short)}</p><p class="qa-cost">{krw(r3s['ai']['cost_krw'])}</p><p class="qa-sub">센서 {r3s['ai']['sensors']}개 × {krw(ai_m['price']['price_krw'])} · 3년</p></div>
+        <div class="qa-card qa-win"><p class="qa-tag">진짜 유지비 1위 · AI #{win_rank}</p><p class="qa-model">{esc(win_short)}</p><p class="qa-cost">{krw(r3s['winner']['cost_krw'])}</p><p class="qa-sub">센서 {r3s['winner']['sensors']}개 × {krw(win_m['price']['price_krw'])} · 꾸러미 시 {krw(r3b['winner']['cost_krw'])}</p></div>
+      </div>
+      <p class="qa-diff" id="q-diff"><span>차액</span> <b>+{krw(diff3)}</b> <small>꾸러미 시 +{krw(diff3b)} · 같은 3년 예산이면 {esc(win_short)}를 <b>{same_budget}년</b> 사용</small></p>
+      <p class="qa-change" id="q-change"><b>우위 변화</b> {change_txt}</p>
+    </div>
+    <p class="med-note" id="q-med-note" role="note"><b>의료기기 안내</b>{CGM_DISCLAIMER}</p>
+    <p class="q-src" id="q-src"><b>공식 출처</b> {src_links} · <b>미확인</b> 바로잰 Fit 보정용 혈당측정기·혈당검사지 별도·미확인(null, 0원 아님) · 요양비 지급률 미반영 · 덱스콤 G7 유예 12시간 미반영 · 가격 기준일 {COLLECTED}</p>
+  </header>
+{stairs_section_html(cat_key, root)}
+  <section class="section q-links-sec" aria-labelledby="calc-title">
+    <div class="section-head"><div><p class="section-label">CALCULATOR · 상세 영수증·계산기</p><h2 class="section-title" id="calc-title">내 기간·꾸러미로 직접 계산하기</h2><p class="section-deck">영수증 페이지에서 기간(1·2·3년)과 꾸러미 토글을 바꾸면 4개 모델의 3년 총비용과 순위가 바로 다시 계산됩니다.</p></div></div>
+    <div class="q-link-grid">
+{_q_link_grid(root, [
+    (f"{root}cgm/", "CGM 3년 영수증 · 단품", "4개 모델 순위 · 계산식 · 공식 출처 · 요양비 기준금액"),
+    (f"{root}cgm/?y=3&bundle=1", "계산기: 3년 · 꾸러미 적용", f"{win_short} ₩5,485,000 · 차액 +{krw(diff3b)}"),
+    (f"{root}cgm/?y=2", "계산기: 2년", "센서 개수 올림 · 2년 총비용"),
+    (f"{root}cgm/?y=1", "계산기: 1년", "센서 개수 올림 · 1년 총비용"),
+    (f"{root}method/", "계산식·출처 50건·한계", "모든 숫자의 공식 출처와 미확인 항목"),
+])}
+    </div>
+  </section>
+{_q_related_html(root, "cgm")}
+</main>
+{site_footer(root)}
+<script src="{root}assets/app.js"></script>
+</body>
+</html>
+'''
+    page = page_head("q-cgm", title, desc, "q/cgm-3year-cost/", "og-cgm.png", f"CGM 3년 비용 질문 — AI 추천 1위 {ai_short} vs 진짜 1위 {win_short}", root, ld) + "\n" + body
+    out = BASE / "q" / "cgm-3year-cost"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "index.html").write_text(page, encoding="utf-8")
+    return len(page)
+
+
+def build_q_printer():
+    root = "../../"
+    cat_key = "products-electronics-printers"
+    ST = load_json("dominance_stairs.json")["categories"][cat_key]
+    DRV = load_json("genrank_derived.json")["categories"][cat_key]
+    rows = ST["rows"]
+    r100 = next(r for r in rows if r["monthly"] == 100)
+    ai_name, win_name = r100["ai"]["name"], r100["winner"]["name"]
+    ai_m = next(m for m in PRINTER_DOC if m["genrank"]["name"] == ai_name)
+    win_m = next(m for m in PRINTER_DOC if m["genrank"]["name"] == win_name)
+    ai_all = ai_top(PRINTER_ALL)
+    ai_short = short_display(r100["ai"]["display"])
+    win_short = short_display(r100["winner"]["display"])
+    same_budget = DRV["comparison"]["same_budget_years"]
+    ceil_diffs = [r["ceil_diff_krw"] for r in rows]
+    prop_diffs = [r["diff_krw"] for r in rows]
+    if ST["changes"]:
+        change_txt = "검토한 구간에서 우위가 바뀝니다 — " + " · ".join(f"월 {c['at']}장 {c['kind']} {c['from']}→{c['to']}" for c in ST["changes"])
+    else:
+        change_txt = (
+            f"검토한 범위(월 {n_fmt(rows[0]['monthly'])}~{n_fmt(rows[-1]['monthly'])}장, {len(rows)}개 지점)에서 <b>우위 변화 없음</b> — "
+            f"{esc(win_short)}가 모든 구간 1위, AI 최상위 문서 프린터 {esc(ai_short)}는 모든 구간 {r100['ai_position']}위, 삼성 SL-M2030W는 모든 구간 최고가. "
+            f"구매 단위 올림 차액 +{krw(min(ceil_diffs))}~+{krw(max(ceil_diffs))}(비례 +{krw(min(prop_diffs))}~+{krw(max(prop_diffs))})."
+        )
+    title = "프린터 월 출력량에 따라 3년 유지비 순위가 달라질까? — 고른 뒤 3년"
+    desc = (
+        f"월 출력량 50~500장 구간에서 문서 프린터 5종의 3년 유지비를 구매 단위 올림으로 계산. AI 최상위 문서 {ai_short}(월 100장 {krw(r100['ai']['cost_krw'])})보다 "
+        f"{win_short}({krw(r100['winner']['cost_krw'])})이 모든 구간에서 저렴, 삼성 SL-M2030W는 전 구간 최고가. 가격 {COLLECTED} 확인."
+    )
+    ld = {
+        "@context": "https://schema.org", "@type": "WebPage", "name": title, "description": desc,
+        "url": SITE_URL + "q/printer-volume-cost/", "inLanguage": "ko-KR", "dateModified": COLLECTED,
+        "isBasedOn": GENRANK_CAT + cat_key,
+    }
+    src_links = " · ".join(x for x in [
+        _q_src(win_m["body_price"]["source"], f"{win_short} 본체 판매가"),
+        _q_src(win_m.get("included_ink_pages", {}).get("source"), f"{win_short} 동봉 잉크·출력매수"),
+        _q_src(win_m["inks"][0]["source"] if win_m.get("inks") else None, f"{win_short} 잉크 판매가"),
+        _q_src(ai_m["body_price"]["source"], f"{ai_short} 본체 판매가"),
+        f'<a href="{GENRANK_CAT}{cat_key}" target="_blank" rel="noopener noreferrer">GenRank.com 프린터 순위</a>',
+    ] if x)
+    body = f'''{site_header(root, "q-printer", None)}
+<main id="main" class="wrap q-page">
+{_q_breadcrumb(root, "프린터 월 출력량별 3년 유지비")}
+  <header class="page-hero q-hero">
+    <p class="kicker">QUESTION · 프린터 및 스캐너 · 문서 프린터 5종 · 데이터 기준일 {COLLECTED}</p>
+    <h1 class="page-title q-title" id="q-title">프린터 월 출력량에 따라<br>3년 유지비 순위가 달라질까?</h1>
+    <ul class="cond-chips" id="q-cond" aria-label="계산 조건">
+      <li class="chip">월 출력량 50~500장 · 3년(36개월)</li>
+      <li class="chip">동봉 잉크 차감 · 잉크 1병·토너 1통 올림</li>
+      <li class="chip">4색 복합 문서 1장 기준</li>
+      <li class="chip">공식 판매가 {COLLECTED}</li>
+      <li class="chip">GenRank.com {WEEK} 주차</li>
+    </ul>
+    <div class="q-answer paper" id="q-answer" role="group" aria-label="질문의 답 — 프린터 3년 비용 비교">
+      <div class="qa-grid">
+        <div class="qa-card qa-ai"><p class="qa-tag">AI 최상위 문서 프린터 · GenRank #{ai_m['genrank']['rank']}</p><p class="qa-model">{esc(ai_short)}</p><p class="qa-cost">{krw(r100['ai']['cost_krw'])}</p><p class="qa-sub">월 100장 · 본체 {krw(ai_m['body_price']['price_krw'])} + 잉크 {krw(r100['ai']['ink_krw'])}</p></div>
+        <div class="qa-card qa-win"><p class="qa-tag">진짜 유지비 1위 · AI #{win_m['genrank']['rank']}</p><p class="qa-model">{esc(win_short)}</p><p class="qa-cost">{krw(r100['winner']['cost_krw'])}</p><p class="qa-sub">월 100장 · 본체 {krw(win_m['body_price']['price_krw'])} + 잉크 {krw(r100['winner']['ink_krw'])}</p></div>
+      </div>
+      <p class="qa-diff" id="q-diff"><span>차액</span> <b>+{krw(r100['diff_krw'])}</b> <small>월 100장 · 같은 3년 예산이면 {esc(win_short)}를 <b>{same_budget}년</b> 사용</small></p>
+      <p class="qa-change" id="q-change"><b>우위 변화</b> {change_txt}</p>
+    </div>
+    <p class="q-src" id="q-src"><b>공식 출처</b> {src_links} · <b>미확인</b> 자동 노즐·헤드 청소 잉크 제외(미확인) · 캐논 G3910 동봉 잉크 정량 여부 미확인(보수적 대안 병기) · 삼성 SL-M2030W 드럼 등 기타 소모품 null · 가격 기준일 {COLLECTED}</p>
+  </header>
+{stairs_section_html(cat_key, root)}
+  <section class="section q-links-sec" aria-labelledby="calc-title">
+    <div class="section-head"><div><p class="section-label">CALCULATOR · 상세 영수증·계산기</p><h2 class="section-title" id="calc-title">내 월 출력량·동봉 잉크 설정으로 직접 계산하기</h2><p class="section-deck">프린터 영수증에서 월 출력량(50~500장)과 동봉 잉크 토글을 바꾸면 문서 프린터 5종의 3년 총비용과 순위가 바로 다시 계산됩니다. AI 전체 1위 {esc(ai_all['display_name_ko'])}은 포토프린터라 사진 월 20장 별도 영수증으로 분리했습니다.</p></div></div>
+    <div class="q-link-grid">
+{_q_link_grid(root, [
+    (f"{root}printer/", "프린터 3년 영수증 · 월 100장", "문서 5종 + 사진 별도 영수증 · 계산식 · 공식 출처"),
+    (f"{root}printer/?m=300&inc=1", "계산기: 월 300장 · 동봉 잉크 차감", f"{win_short} ₩225,477 vs {ai_short} ₩340,760 (비례)"),
+    (f"{root}printer/?m=500&inc=1", "계산기: 월 500장 · 동봉 잉크 차감", f"{win_short} ₩289,849 vs {ai_short} ₩397,400 (비례)"),
+    (f"{root}printer/?m=100&inc=0", "계산기: 월 100장 · 동봉 잉크 미차감(보수적)", "동봉 잉크를 0으로 보는 보수적 계산"),
+    (f"{root}method/", "계산식·출처 50건·한계", "모든 숫자의 공식 출처와 미확인 항목"),
+])}
+    </div>
+  </section>
+{_q_related_html(root, "printer")}
+</main>
+{site_footer(root)}
+<script src="{root}assets/app.js"></script>
+</body>
+</html>
+'''
+    page = page_head("q-printer", title, desc, "q/printer-volume-cost/", "og-printer.png", f"프린터 월 출력량별 3년 유지비 질문 — {ai_short} vs {win_short}", root, ld) + "\n" + body
+    out = BASE / "q" / "printer-volume-cost"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "index.html").write_text(page, encoding="utf-8")
+    return len(page)
+
+
+def build_q_contacts():
+    root = "../../"
+    cat_key = "products-health-contacts"
+    ST = load_json("dominance_stairs.json")["categories"][cat_key]
+    DRV = load_json("genrank_derived.json")["categories"][cat_key]
+    rows = ST["rows"]
+    r7 = next(r for r in rows if r["w"] == 7)
+    r1 = next(r for r in rows if r["w"] == 1)
+    r2 = next(r for r in rows if r["w"] == 2)
+    d_name, m_name = r7["daily"]["name"], r7["monthly"]["name"]
+    d_m = next(m for m in CONTACT_MODELS if m["genrank"]["name"] == d_name)
+    m_m = next(m for m in CONTACT_MODELS if m["genrank"]["name"] == m_name)
+    d_short = lens_display_short(r7["daily"]["display"])
+    m_short = lens_display_short(r7["monthly"]["display"])
+    same_budget = DRV["comparison"]["same_budget_years"]
+    on_b, off_b = ST["boundary_sol_on"], ST["boundary_sol_off"]
+    if ST["changes"]:
+        change_txt = (
+            f"<b>우위 변화 있음</b> — 관리액 포함 시 경계는 <b>주 {on_b}일</b>: 주 1일은 원데이 {krw(r1['daily']['cost_krw'])}가 한달용 {krw(r1['monthly']['cost_krw'])}보다 {krw(-r1['diff_krw'])} 싸고, "
+            f"주 {r2['w']}일부터 한달용 {krw(r2['monthly']['cost_krw'])}이 원데이 {krw(r2['daily']['cost_krw'])}보다 {krw(r2['diff_krw'])} 쌉니다. "
+            f"팩 단위 올림 때문에 직선 손익분기(주 {ST['breakeven_days_sol_on']}일)가 아니라 정확한 경계는 주 {on_b}일입니다. "
+            f"관리액을 빼면 한달용 {krw(r1['monthly']['cost_nosol_krw'])}이 주 1일 원데이 {krw(r1['daily']['cost_nosol_krw'])}부터 이미 더 싸서 경계는 <b>주 {off_b}일</b>입니다."
+        )
+    else:
+        change_txt = "검토한 주 1~7일 범위에서 우위 변화가 없습니다."
+    title = "콘택트렌즈, 주 몇 일부터 한달용이 원데이보다 쌀까? — 고른 뒤 3년"
+    desc = (
+        f"주 착용일 1~7일 3년 비용을 30매 팩 단위 올림으로 계산. 관리액 포함 시 주 1일은 원데이 {d_short}({krw(r1['daily']['cost_krw'])})가, "
+        f"주 {r2['w']}일부터 한달용 {m_short}({krw(r2['monthly']['cost_krw'])})가 더 쌉니다. 관리액 제외 시 주 1일부터 한달용 우세. 가격 {COLLECTED} 확인."
+    )
+    ld = {
+        "@context": "https://schema.org", "@type": "WebPage", "name": title, "description": desc,
+        "url": SITE_URL + "q/contacts-days-cost/", "inLanguage": "ko-KR", "dateModified": COLLECTED,
+        "isBasedOn": GENRANK_CAT + cat_key,
+    }
+    src_links = " · ".join(x for x in [
+        _q_src(d_m["price"]["source"], f"{d_short} 공개 예약 판매가"),
+        _q_src(m_m["price"]["source"], f"{m_short} 공개 예약 판매가"),
+        _q_src(SOLUTION["source"], "관리액 판매가(다이소몰)"),
+        f'<a href="{GENRANK_CAT}{cat_key}" target="_blank" rel="noopener noreferrer">GenRank.com 콘택트렌즈 순위</a>',
+    ] if x)
+    body = f'''{site_header(root, "q-contacts", None)}
+<main id="main" class="wrap q-page">
+{_q_breadcrumb(root, "콘택트렌즈 주 착용일 경계")}
+  <header class="page-hero q-hero">
+    <p class="kicker">QUESTION · 콘택트렌즈 · 양안 착용 · 3년(1,095일) · 데이터 기준일 {COLLECTED}</p>
+    <h1 class="page-title q-title" id="q-title">콘택트렌즈, 주 몇 일부터<br>한달용이 원데이보다 쌀까?</h1>
+    <ul class="cond-chips" id="q-cond" aria-label="계산 조건">
+      <li class="chip">주 착용일 1~7일 · 3년(1,095일)</li>
+      <li class="chip">원데이 30매 팩 올림 · 한달용 매월 교체(36개월·72개)</li>
+      <li class="chip">관리액 1병 = 1개월 가정(미확인) · 포함/제외</li>
+      <li class="chip">안경원 공개 예약 판매가 {COLLECTED}</li>
+      <li class="chip">GenRank.com {WEEK} 주차</li>
+    </ul>
+    <div class="q-answer paper" id="q-answer" role="group" aria-label="질문의 답 — 콘택트렌즈 주 착용일별 비용 비교">
+      <div class="qa-grid">
+        <div class="qa-card qa-ai"><p class="qa-tag">AI 추천 1위 · 원데이 · GenRank #{d_m['genrank']['rank']}</p><p class="qa-model">{esc(d_short)}</p><p class="qa-cost">{krw(r7['daily']['cost_krw'])}</p><p class="qa-sub">주 7일 · {r7['daily']['packs']}팩 × {krw(d_m['price']['price_krw'])} · 주 1일은 {krw(r1['daily']['cost_krw'])}</p></div>
+        <div class="qa-card qa-win"><p class="qa-tag">최저가 한달용 · GenRank #{m_m['genrank']['rank']}</p><p class="qa-model">{esc(m_short)}</p><p class="qa-cost">{krw(r7['monthly']['cost_krw'])}</p><p class="qa-sub">주 착용일과 무관하게 동일 · 관리액 포함(제외 시 {krw(r7['monthly']['cost_nosol_krw'])})</p></div>
+      </div>
+      <p class="qa-diff" id="q-diff"><span>차액</span> <b>+{krw(r7['diff_krw'])}</b> <small>주 7일 기준 · 같은 3년 예산이면 {esc(m_short)}를 <b>{same_budget}년</b> 사용 · 주 7일 차이 {krw(r7['diff_krw'])}</small></p>
+      <p class="qa-change" id="q-change">{change_txt}</p>
+    </div>
+    <p class="q-src" id="q-src"><b>공식 출처</b> {src_links} · <b>미확인</b> 관리액 1병=1개월은 계산 가정(제조사 공식 문구 미확인) · 검안·상담 비용과 쿠폰·배송비는 범위 밖 · 한달용은 착용일수와 무관하게 매월 교체로 가정 · 가격 기준일 {COLLECTED}</p>
+  </header>
+{stairs_section_html(cat_key, root)}
+  <section class="section q-links-sec" aria-labelledby="calc-title">
+    <div class="section-head"><div><p class="section-label">CALCULATOR · 상세 영수증·계산기</p><h2 class="section-title" id="calc-title">내 주 착용일로 직접 계산하기</h2><p class="section-deck">콘택트렌즈 영수증에서 주 착용일(1~7일)·기간·관리액·90P 대용량 토글을 바꾸면 5종의 3년 총비용·순위·손익분기 배너가 바로 다시 계산됩니다.</p></div></div>
+    <div class="q-link-grid">
+{_q_link_grid(root, [
+    (f"{root}contacts/?w=7&y=3&sol=1&b90=0", "계산기: 주 7일 · 3년 · 관리액 포함", f"{d_short} ₩2,628,000 vs {m_short} ₩564,000"),
+    (f"{root}contacts/?w=2&y=3&sol=1&b90=0", "계산기: 주 2일 · 경계 조건", f"원데이 ₩756,000 vs 한달용 ₩564,000 — 한달용 우세 시작"),
+    (f"{root}contacts/?w=1&y=3&sol=1&b90=0", "계산기: 주 1일 · 원데이 우세", f"원데이 ₩396,000 vs 한달용 ₩564,000 (관리액 포함)"),
+    (f"{root}contacts/?w=1&y=3&sol=0&b90=0", "계산기: 주 1일 · 관리액 제외", "한달용 ₩384,000 vs 원데이 ₩396,000 — 주 1일부터 한달용 우세"),
+    (f"{root}contacts/", "콘택트렌즈 3년 영수증", "5종 순위 · 손익분기 배너 · 관리액 가정 · 공식 출처"),
+])}
+    </div>
+  </section>
+{_q_related_html(root, "contacts")}
+</main>
+{site_footer(root)}
+<script src="{root}assets/app.js"></script>
+</body>
+</html>
+'''
+    page = page_head("q-contacts", title, desc, "q/contacts-days-cost/", "og-contacts.png", f"콘택트렌즈 주 착용일 경계 질문 — 원데이 vs 한달용", root, ld) + "\n" + body
+    out = BASE / "q" / "contacts-days-cost"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "index.html").write_text(page, encoding="utf-8")
+    return len(page)
+
+
+def build_questions():
+    return {
+        "q/cgm-3year-cost/index.html": build_q_cgm(),
+        "q/printer-volume-cost/index.html": build_q_printer(),
+        "q/contacts-days-cost/index.html": build_q_contacts(),
+    }
+
+
+# ==========================================================================
 # 8. 사이트맵 · robots · 폰트 서브셋 · 메인
 # ==========================================================================
 def write_sitemap_robots():
-    pages = [("", "1.0", "weekly"), ("cgm/", "0.9", "weekly"), ("printer/", "0.9", "weekly"), ("contacts/", "0.9", "weekly"), ("method/", "0.6", "monthly")]
+    pages = [("", "1.0", "weekly"), ("cgm/", "0.9", "weekly"), ("printer/", "0.9", "weekly"), ("contacts/", "0.9", "weekly"), ("method/", "0.6", "monthly"),
+             ("q/cgm-3year-cost/", "0.8", "weekly"), ("q/printer-volume-cost/", "0.8", "weekly"), ("q/contacts-days-cost/", "0.8", "weekly")]
     urls = "\n".join(
         f'  <url><loc>{SITE_URL}{path}</loc><lastmod>{COLLECTED}</lastmod><changefreq>{freq}</changefreq><priority>{prio}</priority></url>'
         for path, prio, freq in pages
@@ -2817,12 +3679,15 @@ def main():
     print("빌드 시작:", BASE)
     write_genrank_derived()
     print("  data/genrank_derived.json — GenRank API 응답(rank·score·previous_rank·history) 파생 기준값 생성")
+    write_stairs()
+    print("  data/dominance_stairs.json — 계단식 비용 우위 구간(구매·교체 단위 올림) 계산값 생성")
     sizes = {}
     sizes["index.html"] = build_landing()
     sizes["cgm/index.html"] = build_cgm()
     sizes["printer/index.html"] = build_printer()
     sizes["contacts/index.html"] = build_contacts()
     sizes["method/index.html"] = build_method()
+    sizes.update(build_questions())
     write_sitemap_robots()
     print("페이지 생성:")
     for k, v in sizes.items():
@@ -2833,6 +3698,9 @@ def main():
         (BASE / "printer" / "index.html").read_text(encoding="utf-8"),
         (BASE / "contacts" / "index.html").read_text(encoding="utf-8"),
         (BASE / "method" / "index.html").read_text(encoding="utf-8"),
+        (BASE / "q" / "cgm-3year-cost" / "index.html").read_text(encoding="utf-8"),
+        (BASE / "q" / "printer-volume-cost" / "index.html").read_text(encoding="utf-8"),
+        (BASE / "q" / "contacts-days-cost" / "index.html").read_text(encoding="utf-8"),
     ]
     print("폰트 서브셋:")
     subset_fonts(collect_chars(html_pages))

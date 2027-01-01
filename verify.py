@@ -378,6 +378,267 @@ def main():
             check(cmp_["score_gap"] == round(cmp_["benchmark"]["ai_score"] - cmp_["winner"]["ai_score"], 1), f"derived {key}: score_gap 불일치")
         print("· 파생 기준값(data/genrank_derived.json): ai_top·비교 차액·주간 변동(week_delta·window_delta) 대조")
 
+    # ---- 7) 계단식 비용 우위 구간(data/dominance_stairs.json) 독립 재계산 ----
+    import re as _re
+
+    def _pack_size(item):
+        mm = _re.search(r"(\d+)\s*개", item or "")
+        return int(mm.group(1)) if mm else 1
+
+    stairs_path = DATA / "dominance_stairs.json"
+    check(stairs_path.exists(), "data/dominance_stairs.json 없음")
+    if stairs_path.exists():
+        stairs = json.loads(stairs_path.read_text(encoding="utf-8"))
+        scats = stairs["categories"]
+
+        # 프린터: 월 50~500장 · 3년 · 동봉 잉크 차감 · 구매 단위 올림/용량 비례
+        pc = scats["products-electronics-printers"]
+        doc_models = [m for m in cats["products-electronics-printers"]["models"] if m.get("scenario") == "document"]
+        p_by_name = {m["genrank"]["name"]: m for m in doc_models}
+        exp_changes = []
+        prev_cheapest = None
+        prev_ai_pos = None
+        anchor100, anchor300 = {}, {}
+        for row in pc["rows"]:
+            monthly = row["monthly"]
+            total = monthly * 36
+            costs, ceils = {}, {}
+            for m in doc_models:
+                nm = m["genrank"]["name"]
+                body = m["body_price"]["price_krw"]
+                if "inks" in m:
+                    inc = m["included_ink_pages"]
+                    raw = 0.0
+                    ceil_ink = 0
+                    units = []
+                    for ink in m["inks"]:
+                        covered = inc["black"] if ink["color"] == "black" else inc["color_per_color"]
+                        need = max(0, total - covered)
+                        raw += need / ink["yield_pages"] * ink["price_krw"]
+                        n = math.ceil(need / ink["yield_pages"] - 1e-9) if need > 0 else 0
+                        ceil_ink += n * ink["price_krw"]
+                        units.append({"color": ink["color"], "units": n})
+                    costs[nm] = body + int(math.floor(raw + 0.5))
+                    ceils[nm] = {"ceil_krw": body + ceil_ink, "units": units}
+                else:
+                    cons = m["consumable"]
+                    need = max(0, total - m["included_toner"]["pages"])
+                    raw = need / cons["yield_pages"] * cons["price_krw"]
+                    n = math.ceil(need / cons["yield_pages"] - 1e-9) if need > 0 else 0
+                    costs[nm] = body + int(math.floor(raw + 0.5))
+                    ceils[nm] = {"ceil_krw": body + n * cons["price_krw"], "units": n}
+            order = sorted(costs, key=lambda nm: (costs[nm], p_by_name[nm]["genrank"]["rank"]))
+            check(order == row["order"], f"stairs printer 월{monthly}: 순위 불일치 ({row['order']} vs {order})")
+            check(order[0] == row["cheapest"], f"stairs printer 월{monthly}: cheapest 불일치")
+            w, a = row["winner"], row["ai"]
+            for side, d in (("winner", w), ("ai", a)):
+                check(d["cost_krw"] == costs[d["name"]], f"stairs printer 월{monthly} {side}: 비례 비용 불일치 ({d['cost_krw']} vs {costs[d['name']]})")
+                check(d["ceil_krw"] == ceils[d["name"]]["ceil_krw"], f"stairs printer 월{monthly} {side}: 올림 비용 불일치 ({d['ceil_krw']} vs {ceils[d['name']]['ceil_krw']})")
+                check(d["ceil_units"] == ceils[d["name"]]["units"] if isinstance(d["ceil_units"], int) else [(x["color"], x["units"]) for x in d["ceil_units"]] == [(x["color"], x["units"]) for x in ceils[d["name"]]["units"]], f"stairs printer 월{monthly} {side}: 올림 단위 수 불일치")
+            check(row["diff_krw"] == a["cost_krw"] - w["cost_krw"], f"stairs printer 월{monthly}: 차액 불일치")
+            check(row["ceil_diff_krw"] == a["ceil_krw"] - w["ceil_krw"], f"stairs printer 월{monthly}: 올림 차액 불일치")
+            ai_pos = order.index(a["name"]) + 1
+            check(row["ai_position"] == ai_pos, f"stairs printer 월{monthly}: ai_position 불일치")
+            check(row["winner_is_cheapest"] == (order[0] == w["name"]), f"stairs printer 월{monthly}: winner_is_cheapest 불일치")
+            if prev_cheapest is not None and order[0] != prev_cheapest:
+                exp_changes.append({"at": monthly, "kind": "cheapest", "from": prev_cheapest, "to": order[0]})
+            if prev_ai_pos is not None and ai_pos != prev_ai_pos:
+                exp_changes.append({"at": monthly, "kind": "ai_position", "from": prev_ai_pos, "to": ai_pos})
+            prev_cheapest, prev_ai_pos = order[0], ai_pos
+            if monthly == 100:
+                anchor100 = {nm: costs[nm] for nm in costs}
+            if monthly == 300:
+                anchor300 = {nm: costs[nm] for nm in costs}
+            if row.get("laser"):
+                ls = row["laser"]
+                check(ls["cost_krw"] == costs[ls["name"]] and ls["ceil_krw"] == ceils[ls["name"]]["ceil_krw"], f"stairs printer 월{monthly}: 레이저 비용 불일치")
+        check(exp_changes == pc["changes"], f"stairs printer: changes 불일치 ({pc['changes']} vs {exp_changes})")
+        for m in doc_models:
+            nm = m["genrank"]["name"]
+            c = m["calc"]
+            if "tco_3y_100_krw" in c:
+                check(anchor100.get(nm) == c["tco_3y_100_krw"], f"stairs printer anchor 월100 {nm}: 검증 TCO와 불일치")
+            if "tco_3y_300_krw" in c:
+                check(anchor300.get(nm) == c["tco_3y_300_krw"], f"stairs printer anchor 월300 {nm}: 검증 TCO와 불일치")
+        laser_calc = next((m["calc"] for m in doc_models if "ceil_cost_3y_100_krw" in m["calc"]), None)
+        if laser_calc:
+            laser_row100 = next(r for r in pc["rows"] if r["monthly"] == 100 and r.get("laser"))
+            check(laser_row100["laser"]["ceil_krw"] == laser_calc["ceil_cost_3y_100_krw"], "stairs printer: 삼성 SL-M2030W 월100 올림이 ceil_cost_3y_100_krw와 불일치")
+
+        # 콘택트렌즈: 주 1~7일 · 3년 · 팩 단위 올림 · 관리액 포함/제외
+        lc = scats["products-health-contacts"]
+        contact_models = cats["products-health-contacts"]["models"]
+        sol_price = supply_by_id["contact_solution_optifree_express_355"]["price_krw"]
+        exp_lchanges = []
+        exp_boundary_on = exp_boundary_off = None
+        prev_w = None
+        for row in lc["rows"]:
+            wd = row["w"]
+            all_on, all_off = {}, {}
+            for m in contact_models:
+                nm = m["genrank"]["name"]
+                if m["replacement"] == "daily":
+                    lenses = 1095 * wd / 7.0 * 2
+                    packs = math.ceil(lenses / m["pack"]["lenses_per_pack"] - 1e-9)
+                    c = packs * m["price"]["price_krw"]
+                    all_on[nm] = c
+                    all_off[nm] = c
+                else:
+                    packs = math.ceil(72 / m["pack"]["lenses_per_pack"] - 1e-9)
+                    base = packs * m["price"]["price_krw"]
+                    all_on[nm] = base + 36 * sol_price
+                    all_off[nm] = base
+            d = row["daily"]
+            mo = row["monthly"]
+            check(d["cost_krw"] == all_on[d["name"]] and d["cost_nosol_krw"] == all_off[d["name"]], f"stairs contacts 주{wd}: 원데이 비용 불일치")
+            check(d["packs"] == math.ceil(1095 * wd / 7.0 * 2 / 30 - 1e-9), f"stairs contacts 주{wd}: 팩 수 불일치")
+            check(mo["cost_krw"] == all_on[mo["name"]] and mo["cost_nosol_krw"] == all_off[mo["name"]], f"stairs contacts 주{wd}: 한달용 비용 불일치")
+            check(row["diff_krw"] == d["cost_krw"] - mo["cost_krw"], f"stairs contacts 주{wd}: 차액 불일치")
+            check(row["diff_nosol_krw"] == d["cost_nosol_krw"] - mo["cost_nosol_krw"], f"stairs contacts 주{wd}: 관리액 제외 차액 불일치")
+            exp_w = "daily" if d["cost_krw"] < mo["cost_krw"] else ("monthly" if mo["cost_krw"] < d["cost_krw"] else "tie")
+            exp_wns = "daily" if d["cost_nosol_krw"] < mo["cost_nosol_krw"] else ("monthly" if mo["cost_nosol_krw"] < d["cost_nosol_krw"] else "tie")
+            check(row["winner"] == exp_w and row["winner_nosol"] == exp_wns, f"stairs contacts 주{wd}: 우위 판정 불일치")
+            check(row["overall_cheapest"] == min(all_on, key=all_on.get), f"stairs contacts 주{wd}: 전체 1위 불일치")
+            check(row["overall_cheapest_nosol"] == min(all_off, key=all_off.get), f"stairs contacts 주{wd}: 전체 1위(관리액 제외) 불일치")
+            if exp_boundary_on is None and exp_w == "monthly":
+                exp_boundary_on = wd
+            if exp_boundary_off is None and exp_wns == "monthly":
+                exp_boundary_off = wd
+            if prev_w is not None and exp_w != prev_w and "tie" not in (exp_w, prev_w):
+                exp_lchanges.append({"at_w": wd, "from": prev_w, "to": exp_w})
+            prev_w = exp_w
+        check(lc["boundary_sol_on"] == exp_boundary_on, f"stairs contacts: 관리액 포함 경계 불일치 ({lc['boundary_sol_on']} vs {exp_boundary_on})")
+        check(lc["boundary_sol_off"] == exp_boundary_off, f"stairs contacts: 관리액 제외 경계 불일치 ({lc['boundary_sol_off']} vs {exp_boundary_off})")
+        check(lc["changes"] == exp_lchanges, f"stairs contacts: changes 불일치 ({lc['changes']} vs {exp_lchanges})")
+        check(lc["ties"] == [], f"stairs contacts: ties 불일치 ({lc['ties']})")
+        oasys = next(m for m in contact_models if m["genrank"]["rank"] == 1)
+        vita = next(m for m in contact_models if m["genrank"]["name"] == lc["winner_name"])
+        d_full = math.ceil(1095 * 2 / oasys["pack"]["lenses_per_pack"] - 1e-9) * oasys["price"]["price_krw"]
+        m_on = math.ceil(72 / vita["pack"]["lenses_per_pack"] - 1e-9) * vita["price"]["price_krw"] + 36 * sol_price
+        m_off = m_on - 36 * sol_price
+        check(abs(lc["breakeven_days_sol_on"] - round(m_on / d_full * 7, 2)) <= 0.01, "stairs contacts: 직선 손익분기(관리액 포함) 불일치")
+        check(abs(lc["breakeven_days_sol_off"] - round(m_off / d_full * 7, 2)) <= 0.01, "stairs contacts: 직선 손익분기(관리액 제외) 불일치")
+        # 경계 전후 손계산 고정값: 주1 원데이 11팩=₩396,000 < 한달용 ₩564,000 · 주2 원데이 21팩=₩756,000 > ₩564,000
+        r1 = next(r for r in lc["rows"] if r["w"] == 1)
+        r2 = next(r for r in lc["rows"] if r["w"] == 2)
+        check(r1["daily"]["cost_krw"] == 396000 and r1["monthly"]["cost_krw"] == 564000 and r1["winner"] == "daily", "stairs contacts 경계 전(주1일) 손계산 불일치")
+        check(r2["daily"]["cost_krw"] == 756000 and r2["monthly"]["cost_krw"] == 564000 and r2["winner"] == "monthly", "stairs contacts 경계 후(주2일) 손계산 불일치")
+        check(r1["daily"]["cost_nosol_krw"] == 396000 and r1["monthly"]["cost_nosol_krw"] == 384000 and r1["winner_nosol"] == "monthly", "stairs contacts 관리액 제외 주1일 손계산 불일치")
+        check(r1["ceil_extra_krw"] == round(396000 - (1095 / 7 * 2) / 30 * 36000, 0), "stairs contacts 주1일 팩 올림 차액 불일치")
+
+        # CGM: 1·2·3년 × 단품/꾸러미 · 센서 개수 올림 · 동률(미확인) 구분
+        gc = scats["products-health-monitors"]
+        cgm_models = cats["products-health-monitors"]["models"]
+        exp_cchanges = []
+        prev_cheapest = None
+        for row in gc["rows"]:
+            days = row["years"] * 365
+            costs, unv = {}, {}
+            for m in cgm_models:
+                nm = m["genrank"]["name"]
+                sensors = math.ceil(days / m["wear_days"] - 1e-9)
+                cost = sensors * m["price"]["price_krw"]
+                if row["bundle"] and m.get("bulk_options"):
+                    best = sorted(m["bulk_options"], key=lambda b: (b["unit_price_krw"], -_pack_size(b["item"])))[0]
+                    ps = _pack_size(best["item"])
+                    full, rest = divmod(sensors, ps)
+                    cost = full * best["price_krw"] + rest * m["price"]["price_krw"]
+                costs[nm] = cost
+                cr = m.get("calibration_requirement") or {}
+                unv[nm] = bool(cr.get("required") and cr.get("calibration_supplies_3y_cost_krw") is None)
+            order = sorted(costs, key=lambda nm: (costs[nm], 1 if unv[nm] else 0, next(m["genrank"]["rank"] for m in cgm_models if m["genrank"]["name"] == nm)))
+            check(order == row["order"], f"stairs cgm {row['condition']}: 순위 불일치")
+            check(order[0] == row["cheapest"], f"stairs cgm {row['condition']}: cheapest 불일치")
+            check(row["ai"]["cost_krw"] == costs[row["ai"]["name"]]
+                  and row["winner"]["cost_krw"] == costs[row["winner"]["name"]], f"stairs cgm {row['condition']}: 비용 불일치")
+            check(row["diff_krw"] == costs[row["ai"]["name"]] - costs[row["winner"]["name"]], f"stairs cgm {row['condition']}: 차액 불일치")
+            check(row["ai"]["sensors"] == math.ceil(days / next(m["wear_days"] for m in cgm_models if m["genrank"]["name"] == row["ai"]["name"]) - 1e-9), f"stairs cgm {row['condition']}: AI 센서 수 불일치")
+            check(row["ai_position"] == order.index(row["ai"]["name"]) + 1, f"stairs cgm {row['condition']}: ai_position 불일치")
+            check(row["winner_is_cheapest"] == (order[0] == row["winner"]["name"]), f"stairs cgm {row['condition']}: winner_is_cheapest 불일치")
+            exp_ties = [m["display_name_ko"] for m in cgm_models if unv[m["genrank"]["name"]] and costs[m["genrank"]["name"]] == costs[row["winner"]["name"]] and m["genrank"]["name"] != row["winner"]["name"]]
+            check(row["unverified_ties"] == exp_ties, f"stairs cgm {row['condition']}: 미확인 동률 목록 불일치")
+            if prev_cheapest is not None and order[0] != prev_cheapest:
+                exp_cchanges.append({"at": row["condition"], "from": prev_cheapest, "to": order[0]})
+            prev_cheapest = order[0]
+        check(gc["changes"] == exp_cchanges, f"stairs cgm: changes 불일치")
+        check(gc["ties"] == [], f"stairs cgm: ties 불일치")
+        r3s = next(r for r in gc["rows"] if r["years"] == 3 and not r["bundle"])
+        r3b = next(r for r in gc["rows"] if r["years"] == 3 and r["bundle"])
+        check(r3s["winner"]["cost_krw"] == 6205000 and r3s["ai"]["cost_krw"] == 11000000 and r3s["diff_krw"] == 4795000, "stairs cgm 3년 단품 손계산 불일치")
+        check(r3b["winner"]["cost_krw"] == 5485000 and r3b["diff_krw"] == 5515000, "stairs cgm 3년 꾸러미 손계산 불일치")
+        print("· 계단식 우위 구간(data/dominance_stairs.json): 프린터 8지점 · 콘택트렌즈 7지점(경계 주2일) · CGM 6조건(우위 변화 없음) 독립 재계산 대조")
+
+    # ---- 8) 질문형 페이지 · 프레이밍 · README 직링크 대조 -------------------
+    q_pages = {
+        "q/cgm-3year-cost/index.html": {
+            "lines": ["CGM 연속혈당측정기,", "AI 추천 1위가 3년 비용도 가장 쌀까?"],
+            "canonical": "q/cgm-3year-cost/", "cat": "cgm", "med": True,
+            "kw": ["5.3년", "+₩4,795,000", "우위 변화 없음", "바로잰 Fit"],
+        },
+        "q/printer-volume-cost/index.html": {
+            "lines": ["프린터 월 출력량에 따라", "3년 유지비 순위가 달라질까?"],
+            "canonical": "q/printer-volume-cost/", "cat": "printer", "med": False,
+            "kw": ["4.7년", "+₩110,000", "우위 변화 없음", "SL-M2030W"],
+        },
+        "q/contacts-days-cost/index.html": {
+            "lines": ["콘택트렌즈, 주 몇 일부터", "한달용이 원데이보다 쌀까?"],
+            "canonical": "q/contacts-days-cost/", "cat": "contacts", "med": False,
+            "kw": ["14.0년", "+₩2,064,000", "주 2일", "주 1일"],
+        },
+    }
+    SITE = "https://yongj7.github.io/real-cost-3Y/"
+    landing_html = (BASE / "index.html").read_text(encoding="utf-8")
+    check("「AI 추천 1위, 내 사용량에서도 쌀까?」" in landing_html, "랜딩: 질문형 훅 누락")
+    check("「같은 기간·같은 가정에서 사용량을 바꿔 본 3년 비용 비교」" in landing_html, "랜딩: 부제 누락")
+    drv_f = json.loads((DATA / "genrank_derived.json").read_text(encoding="utf-8"))
+    for key in RANK_FILES:
+        sb = drv_f["categories"][key]["comparison"]["same_budget_years"]
+        check(f"{sb:.1f}년" in landing_html, f"랜딩: same_budget_years {key} ({sb}) 누락")
+    sitemap = (BASE / "sitemap.xml").read_text(encoding="utf-8")
+    for rel, spec in q_pages.items():
+        p = BASE / rel
+        check(p.exists(), f"{rel} 없음")
+        if not p.exists():
+            continue
+        t = p.read_text(encoding="utf-8")
+        for ln in spec["lines"]:
+            check(ln in t, f"{rel}: 질문 H1 문구 누락 '{ln}'")
+        check(f'<link rel="canonical" href="{SITE}{spec['canonical']}">' in t, f"{rel}: canonical 불일치")
+        check(f'<loc>{SITE}{spec['canonical']}</loc>' in sitemap, f"sitemap: {spec['canonical']} 누락")
+        for el in ('id="q-cond"', 'id="q-answer"', 'id="q-src"'):
+            check(el in t, f"{rel}: 첫 화면 요소 {el} 누락")
+        for kw in spec["kw"]:
+            check(kw in t, f"{rel}: 핵심 값 '{kw}' 누락")
+        if spec["med"]:
+            check('id="q-med-note"' in t, f"{rel}: CGM 의료기기 안내 누락")
+            check(t.find('id="q-answer"') < t.find('id="q-med-note"') < t.find('id="q-src"'), f"{rel}: 의료기기 안내가 결과(q-answer) 바로 아래에 있지 않음")
+        else:
+            check('id="q-med-note"' not in t, f"{rel}: CGM 외 페이지에 의료기기 안내가 들어감")
+        cat = spec["cat"]
+        check(f'href="../../{cat}/"' in t or f'href="../../{cat}/?' in t, f"{rel}: 상세 영수증·계산기 내부 링크 누락")
+        check('href="../../method/"' in t, f"{rel}: 방법론 링크 누락")
+        for other in q_pages:
+            if other != rel:
+                check(f'href="../../{other.replace("index.html", "")}"' in t, f"{rel}: 관련 질문 {other} 링크 누락")
+        # 랜딩·카테고리 페이지에서 질문형 페이지로 내부 링크
+        check(f'href="{spec['canonical']}"' in landing_html, f"랜딩: {spec['canonical']} 링크 누락")
+        cat_html = (BASE / cat / "index.html").read_text(encoding="utf-8")
+        check(f'href="../{spec['canonical']}"' in cat_html, f"{cat}/: {spec['canonical']} 링크 누락")
+        check('id="stairs"' in cat_html, f"{cat}/: 계단식 우위 구간(#stairs) 누락")
+    for bad in ("AI 세금", "본전 날짜", "지난주 달라진 금액"):
+        check(bad not in landing_html, f"랜딩: 금지 문구 '{bad}' 포함")
+        for rel in q_pages:
+            if (BASE / rel).exists():
+                check(bad not in (BASE / rel).read_text(encoding="utf-8"), f"{rel}: 금지 문구 '{bad}' 포함")
+    readme_txt = (BASE / "README.md").read_text(encoding="utf-8")
+    check("https://github.com/YongJ7/real-cost-3Y/blob/main/.github/workflows/refresh-data.yml" in readme_txt,
+          "README: .github/workflows/refresh-data.yml 직링크 누락")
+    # 정적 HTML에 인라인 style 속성·<style> 태그가 없어야 함(차액 막대는 sb-w* 클래스)
+    for rel in ["index.html", "cgm/index.html", "printer/index.html", "contacts/index.html", "method/index.html", *q_pages.keys()]:
+        t = (BASE / rel).read_text(encoding="utf-8")
+        check(' style="' not in t and "<style" not in t, f"{rel}: 인라인 style 속성·<style> 태그 존재")
+    print("· 질문형 페이지 3개·랜딩 프레이밍·계단식 구간 링크·README 워크플로 직링크 대조")
+
     print(f"· 계산값 {checked_calc}개 재계산 · 순위표 4개 · tco_calc_results {len(stored)}행 대조")
     print(f"오류 {len(errors)}건 / 경고 {len(warnings)}건")
     if warnings:
