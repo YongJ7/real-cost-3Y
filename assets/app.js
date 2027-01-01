@@ -11,8 +11,12 @@
 (function () {
   'use strict';
 
+  /* JS가 실행된다는 표시 — 로딩 스켈레톤은 이 클래스가 있을 때만 보인다(JS 꺼짐이면 CSS만으로 숨김) */
+  document.documentElement.classList.add('js');
+
   var RC3 = {};
   var SAVED_KEY = 'rc3.saved.v1';
+  var HISTORY_KEY = 'rc3.savedHistory.v1';
   var CHECK_KEY = 'rc3.checklist.v1';
   var VISIT_KEY = 'rc3.lastVisit.v1';
   var CAT_LABEL = { cgm: 'CGM', printer: '프린터', contacts: '콘택트렌즈' };
@@ -492,6 +496,8 @@
     out.unshift(item);
     if (out.length > 12) out = out.slice(0, 12);
     var ok = RC3.storeSet(SAVED_KEY, out);
+    /* 저장 시점 스냅샷을 '저장 조건 변동 이력'의 첫 기록으로 남긴다 */
+    RC3.appendHistory(histSnapshot(cat, s), false);
     return ok;
   };
   RC3.renderSaved = function (data) {
@@ -540,6 +546,9 @@
       var el = document.getElementById(id);
       if (el) el.hidden = arr.length > 0;
     });
+    /* 방문 시 저장 조건을 다시 계산해 달라졌으면 변동 이력에 새 스냅샷을 추가한다 */
+    RC3.recordHistory(data, false);
+    RC3.renderHistory(data);
   };
   RC3.wireSavedLists = function (data) {
     ['saved-list', 'saved-list-mini'].forEach(function (id) {
@@ -555,6 +564,159 @@
           RC3.renderSaved(data);
         }
       });
+    });
+  };
+
+  /* ==========================================================================
+     저장 조건 변동 이력 (localStorage rc3.savedHistory.v1)
+     — 방문할 때마다(주차·1위·차액이 달라졌을 때) 또는 수동 기록 시
+       날짜·주차·진짜 1위·AI 1위·3년 차액 스냅샷을 누적하고, 변화가 있으면 배지로 표시한다.
+     ========================================================================== */
+  RC3._histFresh = [];
+  RC3._histChanged = 0;
+  function histFreshKey(e) { return e.id + '@' + e.at; }
+  RC3.getHistory = function () {
+    var arr = RC3.storeGet(HISTORY_KEY, []);
+    return Object.prototype.toString.call(arr) === '[object Array]' ? arr : [];
+  };
+  function histSnapshot(cat, s) {
+    return {
+      id: cat + '|' + s.query, cat: cat, query: s.query, cond: s.cond,
+      at: new Date().toISOString(), week: RC3.week,
+      winner: { name: s.winner.m.label, cost: s.winner.r.cost, aiRank: s.winner.m.genrankRank },
+      ai: { name: s.ai.m.label, cost: s.ai.r.cost, pos: s.aiPos + 1 },
+      diff: s.ai.r.cost - s.winner.r.cost
+    };
+  }
+  function histSame(a, b) {
+    return !!a && !!b && a.week === b.week && a.winner.name === b.winner.name && a.winner.cost === b.winner.cost
+      && a.ai.pos === b.ai.pos && a.ai.name === b.ai.name && a.ai.cost === b.ai.cost && a.diff === b.diff;
+  }
+  function histLastFor(arr, id) {
+    for (var i = arr.length - 1; i >= 0; i--) {
+      if (arr[i] && arr[i].id === id) return arr[i];
+    }
+    return null;
+  }
+  RC3.appendHistory = function (snap, manual) {
+    var arr = RC3.getHistory();
+    var last = histLastFor(arr, snap.id);
+    var same = histSame(last, snap);
+    if (last && same && !manual) return { added: 0, changed: 0 };
+    var entry = {
+      id: snap.id, cat: snap.cat, query: snap.query, cond: snap.cond, at: snap.at, week: snap.week,
+      winner: snap.winner, ai: snap.ai, diff: snap.diff, manual: !!manual
+    };
+    arr.push(entry);
+    while (arr.length > 200) arr.shift();
+    RC3.storeSet(HISTORY_KEY, arr);
+    if (last && !same) {
+      RC3._histFresh.push(histFreshKey(entry));
+      RC3._histChanged += 1;
+    }
+    return { added: 1, changed: (last && !same) ? 1 : 0, first: !last };
+  };
+  RC3.recordHistory = function (data, force) {
+    var saved = RC3.getSaved();
+    var evalData = data.cgm ? data : (function () { var o = {}; o[data.cat] = data; return o; })();
+    var added = 0, changed = 0;
+    saved.forEach(function (it) {
+      var now = evalCondition(evalData, it.cat, it.query);
+      if (!now) return;
+      var res = RC3.appendHistory(histSnapshot(it.cat, now), !!force);
+      added += res.added;
+      changed += res.changed;
+    });
+    return { added: added, changed: changed };
+  };
+  function histDiffText(diff) {
+    if (diff > 0) return '+' + RC3.krw(diff);
+    if (diff < 0) return '-' + RC3.krw(-diff);
+    return RC3.krw(0);
+  }
+  RC3.renderHistory = function (data) {
+    var arr = RC3.getHistory();
+    var saved = RC3.getSaved();
+    var savedIds = {};
+    saved.forEach(function (it) { savedIds[it.id] = true; });
+    var prevById = {};
+    var rows = [];
+    arr.forEach(function (e) {
+      if (!e || !e.id || !e.winner || !e.ai) return;
+      var prev = prevById[e.id] || null;
+      var flagCls, flagTxt;
+      if (!prev) {
+        flagCls = 'flag-first';
+        flagTxt = '첫 기록';
+      } else if (histSame(prev, e)) {
+        flagCls = 'flag-same';
+        flagTxt = e.manual ? '변동 없음 · 수동 기록' : ('변동 없음 · 새 주차 ' + e.week + ' 기록');
+      } else {
+        flagCls = 'flag-changed';
+        var parts = [];
+        if (prev.winner.name !== e.winner.name) parts.push('진짜 1위 ' + prev.winner.name + '\u2192' + e.winner.name);
+        else if (prev.winner.cost !== e.winner.cost) parts.push('진짜 1위 비용 ' + RC3.krw(prev.winner.cost) + '\u2192' + RC3.krw(e.winner.cost));
+        if (prev.ai.pos !== e.ai.pos) parts.push('AI 1위 순위 ' + prev.ai.pos + '위\u2192' + e.ai.pos + '위');
+        else if (prev.ai.name !== e.ai.name) parts.push('AI 1위 ' + prev.ai.name + '\u2192' + e.ai.name);
+        if (prev.diff !== e.diff) parts.push('차액 ' + histDiffText(prev.diff) + '\u2192' + histDiffText(e.diff));
+        flagTxt = '변동 · ' + (parts.length ? parts.join(' \u00B7 ') : '값 변경');
+      }
+      prevById[e.id] = e;
+      rows.push({ e: e, prev: prev, flagCls: flagCls, flagTxt: flagTxt });
+    });
+
+    function flagHtml(r) {
+      var e = r.e;
+      var fresh = RC3._histFresh.indexOf(histFreshKey(e)) !== -1 && r.prev && r.flagCls === 'flag-changed';
+      return '<b class="flag ' + r.flagCls + '">' + escHtml(r.flagTxt) + '</b>'
+        + (fresh ? ' <b class="flag flag-new">이번 방문 새 변동</b>' : '')
+        + (savedIds[e.id] ? '' : ' <span class="hi-del">(저장 목록에서 삭제됨)</span>');
+    }
+    function rowHtml(r, compact) {
+      var e = r.e;
+      var cat = CAT_LABEL[e.cat] || e.cat;
+      if (compact) {
+        return '<li class="hist-item hist-compact ' + r.flagCls + '">'
+          + '<span class="hi-at">' + escHtml(RC3.fmtDate(e.at)) + '</span> '
+          + '<span class="hi-week">' + escHtml(e.week) + ' 주차</span> \u00B7 '
+          + '<span class="hi-cond">' + escHtml(cat + ' \u00B7 ' + e.cond) + '</span> \u2192 '
+          + '<b class="hi-win">' + escHtml(e.winner.name) + ' ' + RC3.krw(e.winner.cost) + '</b> '
+          + '<span class="hi-ai">(AI 1위 ' + escHtml(e.ai.name) + ' ' + RC3.krw(e.ai.cost) + ' \u00B7 ' + e.ai.pos + '위 \u00B7 ' + histDiffText(e.diff) + ')</span> '
+          + flagHtml(r) + '</li>';
+      }
+      return '<li class="hist-item ' + r.flagCls + (r.flagCls === 'flag-changed' ? ' hist-row-changed' : '') + '">'
+        + '<span class="hi-at" data-label="기록 시각">' + escHtml(RC3.fmtDate(e.at)) + '</span>'
+        + '<span class="hi-week" data-label="주차">' + escHtml(e.week) + ' 주차</span>'
+        + '<span class="hi-cond" data-label="조건">' + escHtml(cat + ' \u00B7 ' + e.cond) + '</span>'
+        + '<span class="hi-win" data-label="진짜 1위"><b>' + escHtml(e.winner.name) + '</b> ' + RC3.krw(e.winner.cost) + '</span>'
+        + '<span class="hi-ai" data-label="AI 1위">' + escHtml(e.ai.name) + ' ' + RC3.krw(e.ai.cost) + ' \u00B7 ' + e.ai.pos + '위</span>'
+        + '<span class="hi-diff" data-label="3년 차액">' + histDiffText(e.diff) + '</span>'
+        + '<span class="hi-flag" data-label="변동">' + flagHtml(r) + '</span>'
+        + '</li>';
+    }
+
+    var full = document.getElementById('history-list');
+    if (full) full.innerHTML = rows.slice().reverse().map(function (r) { return rowHtml(r, false); }).join('');
+    var mini = document.getElementById('history-list-mini');
+    var miniCount = 0;
+    if (mini) {
+      var subset = rows.slice();
+      if (data && data.cat) subset = subset.filter(function (r) { return r.e.cat === data.cat; });
+      miniCount = subset.length;
+      mini.innerHTML = subset.slice(-6).reverse().map(function (r) { return rowHtml(r, true); }).join('');
+    }
+    var tbl = document.getElementById('history-table');
+    if (tbl) tbl.hidden = rows.length === 0;
+    var empty = document.getElementById('history-empty');
+    if (empty) empty.hidden = rows.length > 0;
+    var emptyMini = document.getElementById('history-empty-mini');
+    if (emptyMini) emptyMini.hidden = miniCount > 0;
+    var badgeTxt = RC3._histChanged > 0 ? ('방문 시 새 변동 ' + RC3._histChanged + '건') : '';
+    ['history-badge', 'history-badge-mini'].forEach(function (id) {
+      var b = document.getElementById(id);
+      if (!b) return;
+      b.textContent = badgeTxt;
+      b.hidden = !badgeTxt;
     });
   };
 
@@ -1045,6 +1207,65 @@
   }
 
   /* ==========================================================================
+     첫 화면 '이번 주 바뀐 것' 요약 카드 — previous_rank·현재 데이터에서 다시 계산
+     ========================================================================== */
+  RC3.renderThisWeek = function (data) {
+    var list = document.getElementById('tw-list');
+    if (!list) return;
+    var label = { cgm: 'CGM', printer: '프린터', contacts: '콘택트렌즈' };
+    var moves = [];
+    ['cgm', 'printer', 'contacts'].forEach(function (cat) {
+      if (!data[cat] || !data[cat].models) return;
+      data[cat].models.forEach(function (m) {
+        var d = RC3.weekDelta(m);
+        if (d !== null && d !== 0) moves.push({ cat: cat, m: m, d: d });
+      });
+    });
+    moves.sort(function (a, b) { return Math.abs(b.d) - Math.abs(a.d); });
+    var html = '';
+    moves.slice(0, 10).forEach(function (x) {
+      var m = x.m;
+      var nm = String(m.display || m.label || m.name).split(' (')[0];
+      html += '<li class="tw-move ' + (x.d > 0 ? 'tw-up' : 'tw-down') + '">'
+        + '<span class="tw-delta">' + deltaText(x.d) + '</span>'
+        + '<b class="tw-model">' + escHtml(nm) + '</b>'
+        + '<span class="tw-ranks">' + m.prevRank + '위 \u2192 ' + m.genrankRank + '위</span>'
+        + '<span class="tw-cat">' + label[x.cat] + '</span></li>';
+    });
+    list.innerHTML = html;
+    var none = document.getElementById('tw-none');
+    if (none) none.hidden = moves.length !== 0;
+    var badge = document.getElementById('tw-badge');
+    if (badge) {
+      badge.textContent = moves.length ? ('변동 ' + moves.length + '건') : '변동 없음';
+      badge.className = 'tw-badge' + (moves.length ? '' : ' tw-badge-same');
+    }
+    var rev = document.getElementById('tw-reversal');
+    if (rev) {
+      var defs = [
+        ['cgm', 'CGM', function () { return cgmSummary(data.cgm, 3, false); }],
+        ['printer', '프린터', function () { return printerSummary(data.printer, 100, true); }],
+        ['contacts', '콘택트렌즈', function () { return contactsSummary(data.contacts, 7, 3, true, false); }]
+      ];
+      var parts = [], allRev = true, any = false;
+      defs.forEach(function (c) {
+        if (!data[c[0]] || !data[c[0]].models) return;
+        var s = c[2]();
+        any = true;
+        if (s.aiPos > 0) {
+          parts.push(c[1] + ' AI 1위 ' + String(s.ai.m.display || s.ai.m.label).split(' (')[0] + ' ' + RC3.krw(s.ai.r.cost)
+            + ' vs 진짜 1위 ' + String(s.winner.m.display || s.winner.m.label).split(' (')[0] + ' ' + RC3.krw(s.winner.r.cost)
+            + ' (+' + RC3.krw(s.ai.r.cost - s.winner.r.cost) + ')');
+        } else {
+          allRev = false;
+        }
+      });
+      var title = (any && allRev && parts.length) ? '3년 유지비 역전은 이번 주에도 그대로' : '3년 유지비 역전 여부';
+      rev.innerHTML = '<b>' + title + '</b> \u2014 ' + escHtml(parts.length ? parts.join(' \u00B7 ') : '이번 주는 AI 1위와 진짜 1위가 같은 카테고리가 있습니다.');
+    }
+  };
+
+  /* ==========================================================================
      랜딩 — 첫 화면 빠른 계산기 + 저장한 내 조건 + 지난 방문 대비 변경
      ========================================================================== */
   RC3.initHome = function (data) {
@@ -1147,10 +1368,26 @@
     }
 
     renderQuick();
+    RC3.renderThisWeek(data);
     RC3.applyRevisit(data);
     RC3.renderSaved(data);
     RC3.wireSavedLists(data);
     RC3.refreshStorageNotes();
+
+    /* 수동으로 지금 스냅샷을 변동 이력에 기록 */
+    var histRec = document.getElementById('history-record');
+    if (histRec) {
+      histRec.addEventListener('click', function () {
+        var res = RC3.recordHistory(data, true);
+        RC3.renderHistory(data);
+        var m = document.getElementById('history-msg');
+        if (m) {
+          m.textContent = res.added
+            ? '지금 스냅샷 ' + res.added + '건을 변동 이력에 기록했습니다.'
+            : '기록할 저장 조건이 없습니다. 먼저 조건을 저장해 주세요.';
+        }
+      });
+    }
   };
 
   /* ==========================================================================

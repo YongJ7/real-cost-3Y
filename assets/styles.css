@@ -2294,12 +2294,17 @@ noscript .notice {
   flex: 1 1 auto;
 }
 
-/* 로딩 스켈레톤 · 오류 · 빈 필터 결과 */
+/* 로딩 스켈레톤 · 오류 · 빈 필터 결과
+   스켈레톤은 JS가 실행된 경우(html.js)에만 보인다 — JS가 꺼져 있으면 이 CSS만으로 숨겨진다. */
 .load-state {
+  display: none;
   margin: 10px 0 6px;
   padding: 12px 14px;
   border: 1px dashed var(--rule-soft);
   background: var(--paper);
+}
+.js .load-state:not([hidden]) {
+  display: block;
 }
 .skeleton {
   display: flex;
@@ -2587,8 +2592,12 @@ noscript .notice {
 @media (max-width: 520px) {
   .quick-box,
   .saved-box,
+  .history-box,
   .weekly-box,
   .cta-box {
+    padding: 14px 14px 12px;
+  }
+  .this-week-box {
     padding: 14px 14px 12px;
   }
   .quick-range {
@@ -2600,6 +2609,298 @@ noscript .notice {
   }
   .filter-input {
     max-width: none;
+  }
+}
+
+/* ==========================================================================
+   4차 보강 (2027-01-01) — 첫 화면 '이번 주 바뀐 것' 요약 카드 · '저장 조건 변동 이력'
+   ========================================================================== */
+.notice-gap-top {
+  margin-top: 14px;
+}
+.share-row-narrow {
+  max-width: 320px;
+}
+
+/* 이번 주 바뀐 것 (히어로 상단 고정 카드) */
+.this-week-box {
+  margin-top: 18px;
+  padding: 16px 20px 14px;
+  border-top: 3px solid var(--ink);
+}
+.tw-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.tw-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--red);
+}
+.tw-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border: 1px solid var(--red);
+  border-radius: 2px;
+  background: var(--red-wash);
+  color: var(--red);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+.tw-badge-same {
+  border-color: var(--rule-soft);
+  background: var(--paper-2);
+  color: var(--ink-soft);
+}
+.tw-title {
+  margin-top: 4px;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: clamp(17px, 2.1vw, 22px);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+.tw-moves {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 22px;
+  margin: 10px 0 0;
+  padding: 0;
+}
+.tw-move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 7px 0;
+  border-top: 1px dashed var(--rule-soft);
+  font-size: 13px;
+}
+.tw-delta {
+  flex: 0 0 34px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.tw-up .tw-delta {
+  color: var(--red);
+}
+.tw-model {
+  font-weight: 700;
+}
+.tw-ranks {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+.tw-cat {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-faint);
+}
+.tw-none {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.tw-reversal {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 2px solid var(--ink);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink-soft);
+}
+.tw-reversal b {
+  color: var(--ink);
+}
+.tw-foot {
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--ink-faint);
+}
+
+/* 저장 조건 변동 이력 */
+.history-box {
+  margin-top: 16px;
+  padding: 18px 20px 16px;
+}
+.history-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: clamp(20px, 2.6vw, 27px);
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+.history-deck {
+  margin-top: 6px;
+  max-width: 58em;
+  font-size: 13.5px;
+  color: var(--ink-soft);
+}
+.hist-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border: 1px solid var(--red);
+  border-radius: 2px;
+  background: var(--red-wash);
+  color: var(--red);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.6;
+  letter-spacing: 0;
+}
+.hist-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 10px;
+}
+.hist-actions .btn {
+  width: auto;
+}
+.hist-msg {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+.hist-table {
+  margin-top: 12px;
+}
+.hist-row,
+.hist-item {
+  display: grid;
+  grid-template-columns: 96px 84px minmax(110px, 1.1fr) minmax(110px, 1.1fr) minmax(130px, 1.25fr) 88px minmax(170px, 1.5fr);
+  gap: 2px 10px;
+  align-items: baseline;
+}
+.hist-row-head {
+  padding-bottom: 5px;
+  border-bottom: 2px solid var(--ink);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-faint);
+}
+.history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.hist-item {
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--rule-soft);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.hist-item .hi-at,
+.hist-item .hi-week,
+.hist-item .hi-diff {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+.hist-item .hi-diff {
+  font-weight: 700;
+  color: var(--ink);
+}
+.hist-item.hist-row-changed {
+  background: linear-gradient(90deg, var(--red-wash) 0%, transparent 70%);
+}
+.hist-item .hi-flag {
+  font-size: 11.5px;
+}
+.flag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: normal;
+}
+.flag.flag-first {
+  background: var(--paper-2);
+  border: 1px solid var(--rule-soft);
+  color: var(--ink-soft);
+}
+.flag.flag-same {
+  background: var(--paper-2);
+  border: 1px solid var(--rule-soft);
+  color: var(--ink-faint);
+}
+.flag.flag-changed {
+  background: var(--red);
+  border: 1px solid var(--red);
+  color: var(--paper);
+}
+.flag.flag-new {
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  color: var(--paper);
+}
+.hi-del {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink-faint);
+}
+.history-list-mini {
+  margin-top: 6px;
+}
+.hist-compact {
+  display: block;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--rule-soft);
+  font-size: 11.5px;
+  line-height: 1.65;
+}
+.saved-mini-history {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 2px solid var(--ink);
+}
+.saved-mini-history .hist-badge {
+  margin-left: 4px;
+}
+
+@media (max-width: 860px) {
+  .tw-moves {
+    grid-template-columns: 1fr;
+  }
+  .hist-row-head {
+    display: none;
+  }
+  .hist-item {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 12px;
+  }
+  .hist-item [data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: var(--ink-faint);
+  }
+  .hist-item .hi-flag {
+    grid-column: 1 / -1;
   }
 }
 

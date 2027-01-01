@@ -419,7 +419,7 @@ def write_genrank_derived():
 
 
 # ==========================================================================
-# 1. 계산 (assets/site.js 와 같은 식 — 기본값 정적 렌더링용)
+# 1. 계산 (assets/app.js 와 같은 식 — 기본값 정적 렌더링용)
 # ==========================================================================
 def cgm_calc(m, years=3, bundle=False):
     days = years * 365
@@ -894,7 +894,7 @@ def page_head(page, title, desc, canonical_path, og_image, og_alt, root, ld, ext
 <meta name="twitter:image" content="{esc(og_url)}">
 <meta name="theme-color" content="#F7F4EC">
 <link rel="icon" href="{root}assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="{root}assets/site.css">
+<link rel="stylesheet" href="{root}assets/styles.css">
 <script type="application/ld+json">{ld_s}</script>{extra_head}
 </head>"""
 
@@ -1028,6 +1028,53 @@ def build_landing():
       <p class="hd-alt">{hero_alt}</p>
       <p class="hd-others">다른 카테고리 3년 차액 — {hero_others}</p>
     </div>'''
+
+    # 첫 화면 상단 '이번 주 바뀐 것' 요약 카드 — 이번 주 순위 변동 TOP 모델 + 주간 유지비 역전 여부
+    _cat_short = {"products-health-monitors": "CGM", "products-electronics-printers": "프린터", "products-health-contacts": "콘택트렌즈"}
+    all_moves = []
+    for _k in CAT_KEYS:
+        for _mv in weekly_moves(_k):
+            if _mv.get("week_delta"):
+                all_moves.append({**_mv, "cat_short": _cat_short[_k]})
+    all_moves.sort(key=lambda x: -abs(x["week_delta"]))
+    tw_items = "\n".join(
+        f'        <li class="tw-move {"tw-up" if x["week_delta"] > 0 else "tw-down"}">'
+        f'<span class="tw-delta">{delta_ko(x["week_delta"])}</span>'
+        f'<b class="tw-model">{esc(short_display(x["display"]))}</b>'
+        f'<span class="tw-ranks">{x["prev_rank"]}위 → {x["rank"]}위</span>'
+        f'<span class="tw-cat">{x["cat_short"]}</span></li>'
+        for x in all_moves[:10]
+    )
+    rev_parts = []
+    rev_all = True
+    for _nm, _diff, _aim, _aic, _wm, _wc in [
+        ("CGM", diff_cgm, cgm_ai, r_dex["cost"], cgm_win, r_care["cost"]),
+        ("프린터", diff_prn_100, prn_ai, t730_100["cost"], prn_win, g3910_100["cost"]),
+        ("콘택트렌즈", diff_len, len_ai, r_oasys["cost"], len_win, r_vita["cost"]),
+    ]:
+        if _diff > 0:
+            rev_parts.append(f'{_nm} AI 1위 {short_display(_aim["display_name_ko"])} {krw(_aic)} vs 진짜 1위 {short_display(_wm["display_name_ko"])} {krw(_wc)} (+{krw(_diff)})')
+        else:
+            rev_all = False
+    rev_title = "3년 유지비 역전은 이번 주에도 그대로" if (rev_all and rev_parts) else "3년 유지비 역전 여부"
+    rev_text = " · ".join(rev_parts) if rev_parts else "이번 주는 AI 1위와 진짜 1위가 같은 카테고리가 있습니다."
+    n_move = len(all_moves)
+    tw_badge = f"변동 {n_move}건" if n_move else "변동 없음"
+    tw_badge_cls = "tw-badge" if n_move else "tw-badge tw-badge-same"
+    tw_none_hidden = "" if not n_move else " hidden"
+    this_week_html = f'''    <section class="this-week-box paper" id="this-week" aria-labelledby="this-week-title">
+      <div class="tw-head">
+        <p class="tw-label">THIS WEEK · 이번 주 바뀐 것</p>
+        <span class="{tw_badge_cls}" id="tw-badge">{tw_badge}</span>
+      </div>
+      <h2 class="tw-title" id="this-week-title">GenRank {WEEK} 주차 vs {PREV_WEEK} — 이번 주 순위가 바뀐 모델</h2>
+      <ul class="tw-moves" id="tw-list">
+{tw_items}
+      </ul>
+      <p class="tw-none" id="tw-none"{tw_none_hidden}>이번 주 순위 변동이 없습니다 (전주와 동일).</p>
+      <p class="tw-reversal" id="tw-reversal"><b>{rev_title}</b> — {esc(rev_text)}</p>
+      <p class="tw-foot">내 조건을 저장해 두면 <a href="#saved">저장한 내 조건</a>과 <a href="#saved-history">저장 조건 변동 이력</a>에서 방문할 때마다 달라진 1위·차액을 배지로 알려 드립니다. · <a href="#weekly">세 카테고리 전체 변동판 ↓</a></p>
+    </section>'''
 
     # 카테고리별 주간 변동 요약
     weekly_cats = [
@@ -1228,6 +1275,21 @@ def build_landing():
     <p class="fine storage-note" hidden>이 브라우저에서는 저장(localStorage)이 차단되어 있어 저장한 비교가 이번 방문 동안만 유지됩니다(시크릿 모드·쿠키 차단).</p>
   </section>'''
 
+    history_box = f'''  <section class="history-box paper" id="saved-history" aria-labelledby="history-title">
+    <div class="history-head">
+      <p class="section-label">HISTORY · 저장 조건 변동 이력</p>
+      <h2 class="history-title" id="history-title">저장한 조건이 그동안 어떻게 바뀌었나 <span class="hist-badge" id="history-badge" hidden></span></h2>
+      <p class="history-deck">저장한 조건의 진짜 1위·AI 1위·3년 차액을 방문할 때마다 스냅샷으로 누적 기록합니다. 주차가 바뀌거나 결과가 달라지면 새 줄이 추가되고, 변화가 있으면 <b>방문 시 새 변동</b> 배지로 표시합니다. <b>지금 스냅샷 기록하기</b>로 직접 기록할 수도 있습니다.</p>
+    </div>
+    <p class="hist-actions"><button class="btn" id="history-record" type="button">지금 스냅샷 기록하기</button> <span class="hist-msg" id="history-msg" role="status" aria-live="polite"></span></p>
+    <div class="hist-table" id="history-table" hidden>
+      <div class="hist-row hist-row-head" aria-hidden="true"><span>기록 시각</span><span>주차</span><span>조건</span><span>진짜 1위</span><span>AI 1위</span><span>3년 차액</span><span>변동</span></div>
+      <ul class="history-list" id="history-list"></ul>
+    </div>
+    <p class="saved-empty" id="history-empty">아직 변동 이력이 없습니다. 조건을 저장하면 저장 시점 스냅샷이 기록되고, 다음 방문 때 1위·차액이 달라졌으면 여기에 새 줄과 배지가 붙습니다.</p>
+    <p class="fine storage-note" hidden>이 브라우저에서는 저장(localStorage)이 차단되어 변동 이력이 남지 않습니다.</p>
+  </section>'''
+
     weekly_box = f'''  <section class="weekly-box paper" id="weekly" aria-labelledby="weekly-title">
     <div class="weekly-head">
       <p class="section-label">WEEKLY · 이번 주 GenRank 순위 변동</p>
@@ -1246,6 +1308,7 @@ def build_landing():
     <h1>AI가 1위로 추천해 준 제품,<br>3년 내내 내 지갑에서도 <em>진짜 1위</em>일까?</h1>
     <p class="deck">GenRank.com의 AI 추천 순위에 <strong>공식 판매가·교체 주기·소모품 비용</strong>을 붙여 3년 총비용(TCO)을 다시 계산했습니다. 세 장의 영수증에서 순위가 뒤집혔습니다.</p>
 {hero_diff_html}
+{this_week_html}
 {quick_box}
     <p class="hero-note">※ GenRank.com 순위는 AI 서비스가 추천한 정도를 집계한 순위로, 제품의 품질이나 판매량 순위가 아닙니다.</p>
     <div class="meta-strip">
@@ -1257,13 +1320,15 @@ def build_landing():
       <span>통화 KRW · 부가세 포함</span>
     </div>
     <p class="hero-note">GenRank 한국 인덱스는 매주 일요일 새 주차가 나옵니다. 주간 자동 갱신(<span class="mono">python3 build.py --refresh</span> · <span class="mono">fetch_genrank.py</span>)이 GenRank API v2를 다시 호출해 모든 영수증을 새 순위로 다시 계산합니다. 이번 주 순위: <a href="{GENRANK_CAT}products-health-monitors" target="_blank" rel="noopener noreferrer">가정용 건강 측정기기</a> · <a href="{GENRANK_CAT}products-electronics-printers" target="_blank" rel="noopener noreferrer">프린터 및 스캐너</a> · <a href="{GENRANK_CAT}products-health-contacts" target="_blank" rel="noopener noreferrer">콘택트렌즈</a></p>
-    <div class="share-row" style="max-width:320px">
+    <div class="share-row share-row-narrow">
       <button class="btn" id="share-btn" type="button">영수증 공유하기</button>
       <p class="share-msg" id="share-msg" role="status" aria-live="polite"></p>
     </div>
   </section>
 
   {saved_box}
+
+  {history_box}
 
   {weekly_box}
 
@@ -1345,7 +1410,7 @@ def build_landing():
           <p class="notice-title"><span class="badge-unverified">별도·미확인</span> 확인하지 못한 비용은 0원으로 적지 않았습니다</p>
           <p><b>바로잰 Fit(한독)</b> — 센서 가격만 반영한 3년 {krw(cgm_calc(cgm_by_name['바로잰 Fit'], 3, False)['cost'])}. 보정용 혈당측정기와 혈당검사지 비용은 공식 출처로 확인되지 않아 계산에 넣지 않았습니다. 실제 지출은 이보다 큽니다.</p>
         </aside>
-        <aside class="notice notice-info" style="margin-top:14px">
+        <aside class="notice notice-info notice-gap-top">
           <p class="notice-title">CGM 비용은 비급여 판매가 기준</p>
           <p>요양비(건강보험 급여) 기준금액(1형 성인 {krw(INS['daily_benchmark_krw']['type1_all_others'])}/일 · 19세 미만 {krw(INS['daily_benchmark_krw']['type1_under19'])}/일)은 차감하지 않았습니다. 참고 표는 CGM 영수증에 있습니다.</p>
         </aside>
@@ -1370,7 +1435,7 @@ def build_landing():
 </main>
 {site_footer(root)}
 {json_script(landing_js_data())}
-<script src="assets/site.js"></script>
+<script src="assets/app.js"></script>
 </body>
 </html>
 """
@@ -1384,7 +1449,7 @@ def build_landing():
 # 4. CGM (연속혈당측정기) 상세 페이지
 # ==========================================================================
 def checklist_items(cat_key):
-    """구매 전 30초 체크리스트 항목 (키, 문구). 체크 상태는 site.js가 localStorage에 저장한다."""
+    """구매 전 30초 체크리스트 항목 (키, 문구). 체크 상태는 app.js가 localStorage에 저장한다."""
     if cat_key == "products-health-monitors":
         return [
             ("bundle", "꾸러미 단가 확인 — 예: 케어센스 에어 6개(90일) ₩450,000이면 개당 ₩75,000 (단품 ₩85,000)"),
@@ -1522,7 +1587,7 @@ def next_actions_html(root, cat_key):
 
 
 def hist_js_fields(cat_key, g):
-    """site.js가 전주 대비·최근 주차 변동 배지를 GenRank API 응답에서 직접 계산하도록 붙이는 필드."""
+    """app.js가 전주 대비·최근 주차 변동 배지를 GenRank API 응답에서 직접 계산하도록 붙이는 필드."""
     ref = rank_entry(cat_key, g["name"])
     prev = ref.get("previous_rank") if ref else None
     hs = hist_series(cat_key, g["name"])
@@ -1669,6 +1734,11 @@ def save_panel_html():
           <ul class="saved-list" id="saved-list-mini"></ul>
           <p class="saved-empty" id="saved-empty-mini">아직 저장한 조건이 없습니다. 위 <b>내 비교 목록 저장</b>을 누르면 이 브라우저(localStorage)에 저장되고, 다시 방문하면 여기서 바로 열 수 있습니다.</p>
           <p class="fine storage-note" hidden>이 브라우저에서는 저장(localStorage)이 차단되어 있어 저장한 비교·체크리스트가 이번 방문 동안만 유지됩니다(시크릿 모드·쿠키 차단).</p>
+          <div class="saved-mini-history" id="saved-history-mini">
+            <h3 class="saved-mini-title" id="saved-history-mini-title">저장 조건 변동 이력 <span class="hist-badge" id="history-badge-mini" hidden></span></h3>
+            <ul class="history-list history-list-mini" id="history-list-mini"></ul>
+            <p class="saved-empty" id="history-empty-mini">이 카테고리의 저장 조건이 바뀌면 방문할 때마다 여기에 기록됩니다.</p>
+          </div>
         </section>'''
 
 
@@ -1813,11 +1883,11 @@ def build_cgm():
 </main>
 {site_footer(root)}
 {json_script(cgm_js_data())}
-<script src="{root}assets/site.js"></script>
+<script src="{root}assets/app.js"></script>
 </body>
 </html>
 '''
-    page = page_head("cgm", title, desc, "cgm/", "og-cgm.png", og_alt, root, ld, '<noscript><style>.load-state{display:none}</style></noscript>') + "\n" + body
+    page = page_head("cgm", title, desc, "cgm/", "og-cgm.png", og_alt, root, ld) + "\n" + body
     (BASE / "cgm" / "index.html").write_text(page, encoding="utf-8")
     return len(page)
 
@@ -2119,11 +2189,11 @@ def build_printer():
 </main>
 {site_footer(root)}
 {json_script(printer_js_data())}
-<script src="{root}assets/site.js"></script>
+<script src="{root}assets/app.js"></script>
 </body>
 </html>
 '''
-    page = page_head("printer", title, desc, "printer/", "og-printer.png", og_alt, root, ld, '<noscript><style>.load-state{display:none}</style></noscript>') + "\n" + body
+    page = page_head("printer", title, desc, "printer/", "og-printer.png", og_alt, root, ld) + "\n" + body
     (BASE / "printer" / "index.html").write_text(page, encoding="utf-8")
     return len(page)
 
@@ -2390,11 +2460,11 @@ def build_contacts():
 </main>
 {site_footer(root)}
 {json_script(contacts_js_data())}
-<script src="{root}assets/site.js"></script>
+<script src="{root}assets/app.js"></script>
 </body>
 </html>
 '''
-    page = page_head("contacts", title, desc, "contacts/", "og-contacts.png", og_alt, root, ld, '<noscript><style>.load-state{display:none}</style></noscript>') + "\n" + body
+    page = page_head("contacts", title, desc, "contacts/", "og-contacts.png", og_alt, root, ld) + "\n" + body
     (BASE / "contacts" / "index.html").write_text(page, encoding="utf-8")
     return len(page)
 
@@ -2548,13 +2618,13 @@ def build_method():
         </tbody>
       </table>
     </div>
-    <ul class="principles" style="margin-top:14px">
+    <ul class="principles notice-gap-top">
       <li><b>rank</b> — <span class="mono">/categories/{{key}}/rankings</span> 응답에서 <span class="mono">rank == 1</span>인 모델을 <span class="mono">ai_top()</span>으로 선정합니다. 코드에 특정 모델을 AI 1위로 적어 둔 값은 없습니다.</li>
       <li><b>score</b> — AI 1위 점수와 진짜 1위 점수의 차이(<span class="mono">score_gap</span>)를 함께 계산합니다.</li>
       <li><b>previous_rank</b> — rank 파일의 previous_rank로 전주 대비 ▲/▼/동일 배지를 만들고, 랜딩 영수증 카드·상세 상단·모델 행마다 표시합니다.</li>
       <li><b>history</b> — <span class="mono">/categories/{{key}}/history?weeks=11&amp;top=15</span> 응답의 points로 스파크라인과 최근 10~11주 최다 상승·하락을 계산합니다.</li>
       <li><b>동일 예산 대비 차액</b> — benchmark(같은 비교 범위의 AI 최상위 모델) 3년 비용 − 진짜 1위 3년 비용 = <span class="mono">diff_vs_ai_krw</span>; AI 1위 예산으로 진짜 1위 모델을 쓸 수 있는 기간 = <span class="mono">same_budget_years</span>.</li>
-      <li>브라우저(<span class="mono">assets/site.js</span>)도 조건을 바꿀 때마다 같은 모델 데이터(rank·score·prevRank·firstRank)로 AI 1위와 차액을 다시 계산합니다.</li>
+      <li>브라우저(<span class="mono">assets/app.js</span>)도 조건을 바꿀 때마다 같은 모델 데이터(rank·score·prevRank·firstRank)로 AI 1위와 차액을 다시 계산합니다.</li>
     </ul>
   </section>
 
@@ -2594,7 +2664,7 @@ def build_method():
   <section class="section" aria-labelledby="scope-title">
     <div class="section-head"><div><p class="section-label">SCOPE · 계산 범위</p><h2 class="section-title" id="scope-title">어떤 모델을 계산했나</h2></div></div>
     <p class="section-deck">각 카테고리 상위 15위 중 소모품·교체 주기가 명확하고 공식 판매가를 확인할 수 있는 모델만 골랐습니다. 15위 밖 모델과 다른 품목은 계산하지 않았습니다.</p>
-    <dl class="meta-dl" style="margin-top:14px">
+    <dl class="meta-dl notice-gap-top">
       <dt>가정용 건강 측정기기</dt><dd>연속혈당측정기 {len(CGM_MODELS)}종 — {scope_items('products-health-monitors')}</dd>
       <dt>프린터 및 스캐너 — 문서</dt><dd>{len(PRINTER_DOC)}종 — {scope_items_list(PRINTER_DOC)}</dd>
       <dt>프린터 및 스캐너 — 사진</dt><dd>1종 — #{PRINTER_PHOTO['genrank']['rank']} {esc(PRINTER_PHOTO['genrank']['name'])} (포토프린터, 별도 영수증)</dd>
@@ -2624,7 +2694,7 @@ def build_method():
     <div class="two-col">
       <div>
         <p><a href="../verify.py">verify.py</a>가 <span class="mono">data/tco_verified_sources.json</span>을 독립적으로 다시 계산해 <span class="mono">data/tco_calc_results.json</span>과 대조합니다. 검증 항목: ① 출처 {n_sources}건 모두 URL·확인일({COLLECTED})·근거 보유 ② 모델의 GenRank 순위·이름·slug·점수가 {WEEK} 주차 순위 파일과 일치 ③ 카테고리별 3년 TCO 재계산값과 저장값 일치(계산값 20개·순위표 4개) ④ 확인 못 한 비용(null)에 미확인 사유 부착, 0원 대체 없음 ⑤ 결과 요약표와 재계산 순위 일치 ⑥ 파생 기준값(<span class="mono">data/genrank_derived.json</span>의 ai_top·diff_vs_ai_krw·same_budget_years·weekly_moves)이 rank·history·TCO 재계산과 일치.</p>
-        <p class="verdict" style="margin-top:14px">검증 결과: <b>오류 0건 · 경고 0건</b> (<span class="mono">data/tco_calc_results.json</span>의 <span class="mono">ok: true</span>).</p>
+        <p class="verdict notice-gap-top">검증 결과: <b>오류 0건 · 경고 0건</b> (<span class="mono">data/tco_calc_results.json</span>의 <span class="mono">ok: true</span>).</p>
       </div>
       <div>
         <p>빌드: <span class="mono">python3 build.py</span> → 정적 HTML·사이트맵·robots 생성(데이터는 <span class="mono">data/</span>의 JSON만 읽음). 갱신: <span class="mono">GENRANK_API_KEY=... python3 build.py --refresh</span> → <span class="mono">fetch_genrank.py</span>가 GenRank API v2를 호출해 <span class="mono">data/</span> 스냅샷을 다시 쓴 뒤 빌드.</p>
@@ -2658,7 +2728,7 @@ def build_method():
   </section>
 </main>
 {site_footer(root)}
-<script src="{root}assets/site.js"></script>
+<script src="{root}assets/app.js"></script>
 </body>
 </html>
 '''
@@ -2694,7 +2764,7 @@ def collect_chars(html_pages):
         t = re.sub(r"<[^>]+>", " ", t)
         t = html.unescape(t)
         chars |= set(t)
-    for extra in [ASSETS / "site.js", ASSETS / "site.css"]:
+    for extra in [ASSETS / "app.js", ASSETS / "styles.css"]:
         if extra.exists():
             chars |= set(extra.read_text(encoding="utf-8"))
     for c in "\n\r\t":

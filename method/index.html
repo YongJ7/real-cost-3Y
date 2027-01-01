@@ -22,7 +22,7 @@
 <meta name="twitter:image" content="https://yongj7.github.io/real-cost-3Y/assets/og-image.png">
 <meta name="theme-color" content="#F7F4EC">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/styles.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"계산식·출처·한계 — 고른 뒤 3년: 진짜 유지비 1위 방법론","description":"3년 총비용(TCO) 계산식 4가지와 공식 출처 50건 전체 목록, 미확인·제외 항목, 한계와 면책, AI 도구 사용 범위. GenRank.com 한국 인덱스 2026-12-27 주차 · 가격 2026-12-30 확인 · 독립 재계산 오류 0건.","url":"https://yongj7.github.io/real-cost-3Y/method/","inLanguage":"ko-KR","dateModified":"2026-12-30","isBasedOn":"https://www.genrank.com/ko-kr"}</script>
 </head>
 <body data-page="method">
@@ -75,13 +75,13 @@
         </tbody>
       </table>
     </div>
-    <ul class="principles" style="margin-top:14px">
+    <ul class="principles notice-gap-top">
       <li><b>rank</b> — <span class="mono">/categories/{key}/rankings</span> 응답에서 <span class="mono">rank == 1</span>인 모델을 <span class="mono">ai_top()</span>으로 선정합니다. 코드에 특정 모델을 AI 1위로 적어 둔 값은 없습니다.</li>
       <li><b>score</b> — AI 1위 점수와 진짜 1위 점수의 차이(<span class="mono">score_gap</span>)를 함께 계산합니다.</li>
       <li><b>previous_rank</b> — rank 파일의 previous_rank로 전주 대비 ▲/▼/동일 배지를 만들고, 랜딩 영수증 카드·상세 상단·모델 행마다 표시합니다.</li>
       <li><b>history</b> — <span class="mono">/categories/{key}/history?weeks=11&amp;top=15</span> 응답의 points로 스파크라인과 최근 10~11주 최다 상승·하락을 계산합니다.</li>
       <li><b>동일 예산 대비 차액</b> — benchmark(같은 비교 범위의 AI 최상위 모델) 3년 비용 − 진짜 1위 3년 비용 = <span class="mono">diff_vs_ai_krw</span>; AI 1위 예산으로 진짜 1위 모델을 쓸 수 있는 기간 = <span class="mono">same_budget_years</span>.</li>
-      <li>브라우저(<span class="mono">assets/site.js</span>)도 조건을 바꿀 때마다 같은 모델 데이터(rank·score·prevRank·firstRank)로 AI 1위와 차액을 다시 계산합니다.</li>
+      <li>브라우저(<span class="mono">assets/app.js</span>)도 조건을 바꿀 때마다 같은 모델 데이터(rank·score·prevRank·firstRank)로 AI 1위와 차액을 다시 계산합니다.</li>
     </ul>
   </section>
 
@@ -121,7 +121,7 @@
   <section class="section" aria-labelledby="scope-title">
     <div class="section-head"><div><p class="section-label">SCOPE · 계산 범위</p><h2 class="section-title" id="scope-title">어떤 모델을 계산했나</h2></div></div>
     <p class="section-deck">각 카테고리 상위 15위 중 소모품·교체 주기가 명확하고 공식 판매가를 확인할 수 있는 모델만 골랐습니다. 15위 밖 모델과 다른 품목은 계산하지 않았습니다.</p>
-    <dl class="meta-dl" style="margin-top:14px">
+    <dl class="meta-dl notice-gap-top">
       <dt>가정용 건강 측정기기</dt><dd>연속혈당측정기 4종 — #1 Dexcom G7 · #2 프리스타일 리브레 2 · #3 케어센스 에어 · #7 바로잰 Fit</dd>
       <dt>프린터 및 스캐너 — 문서</dt><dd>5종 — #2 DCP-T730DW · #3 브라더 DCP-T536DW · #7 엡손 에코탱크 L3256 · #9 캐논 G3910 · #11 Samsung SL-M2030W</dd>
       <dt>프린터 및 스캐너 — 사진</dt><dd>1종 — #1 캐논 SELPHY CP1500 (포토프린터, 별도 영수증)</dd>
@@ -609,7 +609,7 @@
     <div class="two-col">
       <div>
         <p><a href="../verify.py">verify.py</a>가 <span class="mono">data/tco_verified_sources.json</span>을 독립적으로 다시 계산해 <span class="mono">data/tco_calc_results.json</span>과 대조합니다. 검증 항목: ① 출처 50건 모두 URL·확인일(2026-12-30)·근거 보유 ② 모델의 GenRank 순위·이름·slug·점수가 2026-12-27 주차 순위 파일과 일치 ③ 카테고리별 3년 TCO 재계산값과 저장값 일치(계산값 20개·순위표 4개) ④ 확인 못 한 비용(null)에 미확인 사유 부착, 0원 대체 없음 ⑤ 결과 요약표와 재계산 순위 일치 ⑥ 파생 기준값(<span class="mono">data/genrank_derived.json</span>의 ai_top·diff_vs_ai_krw·same_budget_years·weekly_moves)이 rank·history·TCO 재계산과 일치.</p>
-        <p class="verdict" style="margin-top:14px">검증 결과: <b>오류 0건 · 경고 0건</b> (<span class="mono">data/tco_calc_results.json</span>의 <span class="mono">ok: true</span>).</p>
+        <p class="verdict notice-gap-top">검증 결과: <b>오류 0건 · 경고 0건</b> (<span class="mono">data/tco_calc_results.json</span>의 <span class="mono">ok: true</span>).</p>
       </div>
       <div>
         <p>빌드: <span class="mono">python3 build.py</span> → 정적 HTML·사이트맵·robots 생성(데이터는 <span class="mono">data/</span>의 JSON만 읽음). 갱신: <span class="mono">GENRANK_API_KEY=... python3 build.py --refresh</span> → <span class="mono">fetch_genrank.py</span>가 GenRank API v2를 호출해 <span class="mono">data/</span> 스냅샷을 다시 쓴 뒤 빌드.</p>
@@ -651,6 +651,6 @@
     <p class="foot-fine">© 2026 고른 뒤 3년: 진짜 유지비 1위 — GenRank.com 개발·영상 공모전 2027 출품작</p>
   </div>
 </footer>
-<script src="../assets/site.js"></script>
+<script src="../assets/app.js"></script>
 </body>
 </html>

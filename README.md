@@ -11,6 +11,8 @@ GenRank.com 개발·영상 공모전 2027(개발 트랙) 출품작입니다. Gen
 - **GenRank API v2를 직접 호출하는 코드가 이 저장소에 있습니다** — `fetch_genrank.py`가 `urllib.request`로 GenRank API v2(`/categories`, `/categories/{key}/rankings`, `/categories/{key}/history`)를 호출해 `data/` 스냅샷을 갱신하고, `python3 build.py --refresh`가 갱신 후 정적 HTML을 다시 만듭니다. **API 키는 저장소 어디에도 없으며** 환경변수 `GENRANK_API_KEY`(로컬 금고·GitHub Repository secret)에서만 읽습니다.
 - **3차 보강(2026-12-30)** — 첫 화면 빠른 계산기, 내 조건 저장·다시 보기(localStorage), 이번 주 GenRank 순위 변동 배지(API `previous_rank`·`history`에서 계산), 결과 바로 아래 실행 CTA(공식 판매가·소모품 재확인 · 영수증 텍스트 복사 · 현재 조건 링크 · 구매 전 30초 체크리스트), 로딩 스켈레톤·오류 재시도·빈 필터 결과·localStorage 차단 안내, API 응답에서 파생한 비교 기준값(`data/genrank_derived.json`: AI 1위 선정 · 동일 예산 대비 차액 · 주간 변동). 자세한 내용은 아래 “3차 보강” 절 참고.
 - **4차 마이크로 다듬기(2026-12-30)** — ① 카테고리마다 **가정 한 줄 상시 노출**(영수증 카드·상세 페이지 상단: `기준일 2026-12-30 · 핵심 가정 · 공식 출처 링크`) ② 첫 화면 **AI 1위 vs 진짜 1위 최대 차액 `+₩4,795,000`을 대표 숫자로 크게 강조**(꾸러미 시 `+₩5,515,000`) ③ **‘꼴찌(최고가)’ 훅은 AI 1위가 TCO 꼴찌일 때만**(현재 CGM 4종 중 4위만, 프린터·콘택트렌즈는 중립 카피) ④ **영수증 텍스트 복사에 비교 제품명·비교 기간·핵심 가정·기준일·출처 링크(GenRank.com + 라이브 URL)** 포함 ⑤ CGM 페이지 상단에 `3년 = 365일 × 3 = 1,095일 연속 사용·올림 계산 기준`과 **의료기기 안내**(CGM은 의료기기이므로 가격 순위는 의학적 적합성·성능 순위가 아니며, 의료진 판단을 대신하지 않습니다) 한 줄.
+- **4차 보강(2027-01-01)** — 3차 재심사 57.4/80 심사평(구체적 사용자·여는 순간, 다시 찾아올 이유, 화면 코드에서 확인 어려운 스타일·오류 처리)에 대응해 ① 첫 화면 상단 **‘이번 주 바뀐 것’ 요약 카드**(`#this-week`: 이번 주 순위 변동 모델 7건 + 주간 유지비 역전 여부 한 줄) ② **‘저장 조건 변동 이력’**(`#saved-history`·`#saved-history-mini`: 방문할 때마다 날짜·주차·진짜 1위·AI 1위·차액 스냅샷 누적, 변화 시 배지) ③ **`assets/styles.css`·`assets/app.js` 분리**(인라인 `<style>`/`<script>` 코드 0건, `style` 속성 0건)와 README 실행법·코드 위치 표를 넣었습니다. 자세한 내용은 아래 “4차 보강” 절·아래 코드 위치 표 참고.
+- **빠른 시작(로컬 실행)** — 빌드된 저장소 폴더에서 `python3 build.py` → `python3 verify.py` → `python3 -m http.server 8000`, 브라우저에서 **`http://localhost:8000/`** 접속. GenRank API v2까지 갱신하려면 `GENRANK_API_KEY=... python3 build.py --refresh`.
 - **주간 자동 갱신 활성화 완료** — `.github/workflows/refresh-data.yml`이 `main`에 올라가 있고 Repository secret `GENRANK_API_KEY`가 등록되어, 2026-12-30 수동 실행(`run #52680644949`)이 **전 단계 success**(API v2 갱신 → `verify.py` 오류 0 → 비밀값 누출 0건 → `main`·`gh-pages` 커밋 `ffa20da`)로 끝났습니다. 이후 매주 월요일 06:00 KST에 자동 실행됩니다.
 
 ---
@@ -19,13 +21,13 @@ GenRank.com 개발·영상 공모전 2027(개발 트랙) 출품작입니다. Gen
 
 | URL | 파일 | 내용 |
 | --- | --- | --- |
-| `/` | `index.html` | 메인 랜딩 — **첫 화면 빠른 계산기**(조건 버튼·슬라이더로 즉시 1위·차액 계산, 영수증으로 이동), **저장한 내 조건으로 바로 보기**(지난 방문 대비 변경 여부), **이번 주 GenRank 순위 변동판**, 순위가 뒤집힌 **하이라이트 영수증 3장**(카드마다 주간 변동 줄), 3개 카테고리 진입, 계산 방법·원칙 요약 |
+| `/` | `index.html` | 메인 랜딩 — 히어로 대표 차액 · **첫 화면 상단 ‘이번 주 바뀐 것’ 요약 카드**(`#this-week`) · **첫 화면 빠른 계산기**(조건 버튼·슬라이더로 즉시 1위·차액 계산, 영수증으로 이동), **저장한 내 조건으로 바로 보기**(`#saved`), **저장 조건 변동 이력**(`#saved-history`), **이번 주 GenRank 순위 변동판**(`#weekly`), 순위가 뒤집힌 **하이라이트 영수증 3장**(카드마다 주간 변동 줄), 3개 카테고리 진입, 계산 방법·원칙 요약 |
 | `/cgm/` | `cgm/index.html` | **연속혈당측정기(CGM) 3년 영수증** — 꾸러미 할인 토글, 기간 1/2/3년 슬라이더, 1형 당뇨 요양비 기준금액(10,000원/일·11,000원/일) 참고 표, **바로잰 Fit 보정비 별도·미포함 경고**, 모델별 공식 출처·교체 주기·계산식 펼침, 최근 11주 순위 스파크라인, **결과 바로 아래 실행 CTA·구매 전 30초 체크리스트**, 내 비교 목록 저장·모델 이름 필터 |
 | `/printer/` | `printer/index.html` | **프린터 3년 영수증** — 월 출력량 슬라이더(50~500장) + 프리셋(100/300장), 동봉 잉크(토너) 포함/제외 보수적 계산 토글, **캐논 SELPHY CP1500 사진 월 20장 별도 영수증**, 본체·소모품 공식 출처·ISO 출력매수·계산식 펼침, 실행 CTA·체크리스트 |
 | `/contacts/` | `contacts/index.html` | **콘택트렌즈 3년 영수증** — 주 착용일수(1~7일) 슬라이더 + 기간(1/2/3년), **손익분기 역전 배너**, 한달용 관리액 포함/제외 토글(1병=1개월 가정 명시), 알콘 토탈원 90P 대용량 옵션, 공식 출처·가격 기준, 실행 CTA·체크리스트 |
 | `/method/` | `method/index.html` | 계산식 4종, **GenRank API 응답(rank·score·history)을 비교 기준으로 쓰는 방법(파생 기준값 표)**, **출처 50건 전체 목록**, 미확인·제외 항목, 검증·재현 방법, 한계·면책, AI 도구 사용 범위 |
 
-모든 페이지는 **JavaScript 실행 전 첫 HTML 안에 본문·핵심 표·숫자·출처 링크**가 들어 있는 정적 HTML입니다(`build.py`가 생성). JS가 하는 일은 조건(기간·출력량·착용일수·토글)이 바뀔 때 숫자와 순위를 다시 계산하고, 첫 화면 빠른 계산·내 조건 저장·체크리스트·필터·오류 안내를 처리하며 현재 조건을 URL 쿼리로 복사하는 것입니다.
+모든 페이지는 **JavaScript 실행 전 첫 HTML 안에 본문·핵심 표·숫자·출처 링크**가 들어 있는 정적 HTML입니다(`build.py`가 생성). JS가 하는 일은 조건(기간·출력량·착용일수·토글)이 바뀔 때 숫자와 순위를 다시 계산하고, 첫 화면 빠른 계산·이번 주 바뀐 것 카드·내 조건 저장·저장 조건 변동 이력·체크리스트·필터·오류 안내를 처리하며 현재 조건을 URL 쿼리로 복사하는 것입니다. 스타일은 `assets/styles.css`, 스크립트는 `assets/app.js` 하나씩만 불러옵니다(인라인 `<style>`·`<script>` 코드 없음).
 
 ### 3차 보강 기능 (2026-12-30)
 
@@ -35,8 +37,8 @@ GenRank.com 개발·영상 공모전 2027(개발 트랙) 출품작입니다. Gen
 | **내 조건 저장 · 다시 찾아올 이유** | 조건 패널의 **내 비교 목록 저장**(상세 3개 페이지)·랜딩의 **이 조건 저장하기** → `localStorage`(`rc3.saved.v1`)에 조건·결과·주차·시각 저장. 랜딩 `#saved` “저장한 내 조건으로 바로 보기”와 상세 사이드의 “저장된 비교”에 링크·미리보기·**지난 방문 대비 변동 여부**(같은 주차면 “변동 없음”, 새 주차면 1위·AI 1위 변동, 삭제 버튼)를 표시. 지난 방문(`rc3.lastVisit.v1`)과 주차가 다르면 이번 주 변동 목록을 안내합니다. |
 | **주간 변동 하이라이트** | `data/rank_*.json`의 `previous_rank`(전주 대비 ▲/▼/동일)와 `data/hist_*.json`(최근 10~11주, `window_delta`)로 계산: 랜딩 영수증 카드 3장의 `.rc-week`, 랜딩 `#weekly` 변동판(3개 카테고리), 상세 상단 `#weekly-strip`(예: 바로잰 Fit 14→7 ▲7 · 최근 11주 36→7 ▲29), 모델 행마다 `이번 주 ▲7/▼4/동일` 배지와 스파크라인 캡션(변동 포함). |
 | **결과 후 실행 CTA** | 상세 3개 페이지의 verdict 바로 아래 `#do-next`: **공식 판매가·소모품 재확인**(현재 진짜 1위 모델의 검증된 공식몰·판매처·꾸러미/대용량 토너 URL로 직결, 조건을 바꾸면 1위가 바뀔 때 즉시 갱신 — 예: 콘택트렌즈 주 1일이면 AI 1위 아큐브 오아시스), **영수증 텍스트 복사**(클립보드 + “복사됨!” 피드백), **현재 조건 링크 공유**(URL 쿼리 반영), **구매 전 30초 체크리스트**(체크 상태 `localStorage` `rc3.checklist.v1` 저장). |
-| **빈 결과·느린 응답·오류 안내** | 데이터 초기화 동안 `.load-state` 스켈레톤(느린 기기·지연 시 표시, JS 꺼짐이면 `<noscript><style>`로 숨김), 실패 시 `#load-error` 오류 안내 + **다시 시도**(재시도 횟수 안내) + 정적 영수증 유지, 모델 이름 필터의 **빈 결과**(`#empty-state` + **필터 초기화** 버튼), `localStorage` 차단 환경(`try/catch` + 메모리 폴백 + `.storage-note` 안내). |
-| **GenRank API 응답을 비교 기준으로** | `rank == 1`인 모델을 `ai_top()`으로 선정(하드코딩 없음), `score` 격차, `previous_rank` 전주 변동, `history` 최근 10~11주 변화, **동일 예산 대비 AI 1위와 차액**(`diff_vs_ai_krw`)과 같은 예산으로 쓸 수 있는 기간(`same_budget_years`)을 `build.py`와 `assets/site.js`가 계산합니다. 결과는 `data/genrank_derived.json`에 저장되고 `verify.py`가 다시 대조하며 `/method/`에 표로 공개합니다. |
+| **빈 결과·느린 응답·오류 안내** | 데이터 초기화 동안 `.load-state` 스켈레톤(느린 기기·지연 시 표시, JS 꺼짐이면 `html.js` 클래스가 없어 `assets/styles.css`의 `.load-state{display:none}`만으로 숨김 — 인라인 `<noscript><style>` 없음), 실패 시 `#load-error` 오류 안내 + **다시 시도**(재시도 횟수 안내) + 정적 영수증 유지, 모델 이름 필터의 **빈 결과**(`#empty-state` + **필터 초기화** 버튼), `localStorage` 차단 환경(`try/catch` + 메모리 폴백 + `.storage-note` 안내). |
+| **GenRank API 응답을 비교 기준으로** | `rank == 1`인 모델을 `ai_top()`으로 선정(하드코딩 없음), `score` 격차, `previous_rank` 전주 변동, `history` 최근 10~11주 변화, **동일 예산 대비 AI 1위와 차액**(`diff_vs_ai_krw`)과 같은 예산으로 쓸 수 있는 기간(`same_budget_years`)을 `build.py`와 `assets/app.js`가 계산합니다. 결과는 `data/genrank_derived.json`에 저장되고 `verify.py`가 다시 대조하며 `/method/`에 표로 공개합니다. |
 
 - 페이지별 고유 `<title>`, `<meta name="description">`, `<link rel="canonical">`, `og:title`, `og:description`, `og:image`(1200×630), `og:url`, `twitter:card`, JSON-LD 포함
 - 모든 페이지 상단·하단에 `출처: GenRank.com (한국 인덱스 · 2026-12-27 주차)` + 카테고리 GenRank 링크(`https://www.genrank.com/ko-kr/c/{key}`)
@@ -54,6 +56,40 @@ GenRank.com 개발·영상 공모전 2027(개발 트랙) 출품작입니다. Gen
 | **공유 텍스트 보강** | `영수증 텍스트 복사` 출력에 `비교 제품`(진짜 1위 vs AI 추천 1위, 전체 제품명) · `비교 기간` · `조건` · `핵심 가정` · `기준일: 2026-12-30 · GenRank 한국 인덱스 2026-12-27 주차` · `순위` · `출처: GenRank.com https://www.genrank.com/ko-kr/c/{key}` · `라이브: https://yongj7.github.io/real-cost-3Y/{cat}/...` · CGM은 의료기기 안내까지 포함합니다. |
 | **CGM 기간 기준·의료기기 안내 (버드 #221)** | CGM 페이지 상단 가정 한 줄에 `3년 = 365일 × 3 = 1,095일 연속 사용·올림 계산 기준`을 명시하고, 바로 아래 `#med-note`에 `CGM은 의료기기이므로 가격 순위는 의학적 적합성·성능 순위가 아니며, 의료진 판단을 대신하지 않습니다.`를 넣었습니다(랜딩 CGM 카드에도 같은 안내, CGM 영수증 텍스트 끝에도 포함). |
 | **영수증 카드 구조 수정** | 카드 전체를 덮은 `<a>` 안에 출처 링크 `<a>`가 겹쳐(HTML 중첩 앵커) 카드 하단 출처 줄이 카드 밖으로 밀려나던 문제를 `<article class="receipt-card">` + `.rc-hit`(전체 클릭 링크) 구조로 고쳐 카드 3장이 정상 그리드로 표시됩니다. |
+
+### 4차 보강 (2027-01-01 · 3차 재심사 57.4/80 심사평 대응)
+
+| 요구 항목 | 구현 |
+| --- | --- |
+| **첫 화면 ‘이번 주 바뀐 것’ 요약 카드** | 히어로 대표 차액 바로 아래 `#this-week` 고정 노출(데스크톱 1280×800 첫 화면 안). `#tw-badge`(변동 7건), 이번 주 순위 변동 모델 7개(`삼성 SL-M2030W 19→11 ▲8`, `바로잰 Fit 14→7 ▲7`, `캐논 PIXMA G3910 5→9 ▼4` 등 — `previous_rank`에서 계산), 주간 유지비 역전 여부 한 줄(`3년 유지비 역전은 이번 주에도 그대로 — CGM AI 1위 덱스콤 G7 ₩11,000,000 vs 진짜 1위 케어센스 에어 ₩6,205,000 (+₩4,795,000) · 프린터 AI 1위 브라더 DCP-T730DW ₩299,000 vs 진짜 1위 캐논 PIXMA G3910 ₩189,000 (+₩110,000) · 콘택트렌즈 AI 1위 아큐브 오아시스 1-Day with HydraLuxe ₩2,628,000 vs 진짜 1위 아큐브 비타 ₩564,000 (+₩2,064,000)`). 정적 HTML에 미리 렌더하고 `assets/app.js`의 `RC3.renderThisWeek()`가 최신 데이터로 다시 계산합니다. |
+| **‘저장 조건 변동 이력’** | 랜딩 `#saved-history`(표: 기록 시각·주차·조건·진짜 1위·AI 1위·3년 차액·변동) + 상세 사이드바 `#saved-history-mini`. `localStorage` `rc3.savedHistory.v1`에 저장 조건의 스냅샷을 누적합니다(기존 `rc3.saved.v1`·`rc3.lastVisit.v1`·`rc3.checklist.v1` 키와 별개, 하위 호환). 조건 저장 시 첫 스냅샷, 방문할 때 주차·1위·차액이 달라졌으면 새 스냅샷과 `변동 · 진짜 1위 A→B · 차액 +A→+B` 배지·`이번 방문 새 변동` 배지·제목 옆 `방문 시 새 변동 N건` 배지, `지금 스냅샷 기록하기` 수동 기록(`변동 없음 · 수동 기록`). 최대 200건 보관. |
+| **스타일·스크립트 분리** | `assets/styles.css`(CSS 2,937줄)와 `assets/app.js`(JS 1,447줄)로 완전히 분리 — 5개 페이지 모두 인라인 `<style>`·`<script>`(코드) 0건, `style` 속성 0건(외부 `<link rel="stylesheet">`·`<script src>`만). 로딩 스켈레톤 숨김도 인라인 `<noscript><style>` 대신 `app.js`가 `<html>`에 붙이는 `js` 클래스와 `styles.css`의 `.load-state`/`.js .load-state:not([hidden])` 규칙으로 처리합니다. CJK 서브셋 폰트·OG·title/desc/og·종이 영수증 디자인 유지. |
+| **README 실행법·코드 위치 안내** | 맨 위 빠른 시작 한 줄 + 아래 “오류·빈 결과·로딩 처리 코드 위치”·“모바일 반응형 미디어쿼리 위치” 표(실제 파일·줄 번호). |
+
+### 오류·빈 결과·로딩 처리 코드 위치
+
+| 처리 | 동작 | 코드 위치(파일 · 줄) |
+| --- | --- | --- |
+| 로딩 스켈레톤 | JS가 실행된 경우(`html.js`)에만 표시, 초기화가 끝나면 `hidden` | `assets/styles.css` 2299–2308(`.load-state{display:none}` · `.js .load-state:not([hidden]){display:block}`) · `assets/app.js` 15(`classList.add('js')`), 1396–1439 `boot()`(1405 `hideLoad()`, 1408 표시) · 마크업 `build.py` 1554 `load_state_html()` |
+| 데이터 오류 안내 + 다시 시도 | 파싱 실패·데이터 없음·빈 모델이면 `#load-error` 표시(재시도 횟수 안내) + 정적 영수증 유지 | `assets/app.js` 1415·1417·1421(`throw new Error('no data' / 'incomplete landing data' / 'empty models')`), 1428–1435 `catch`, 1438 재시도 버튼 · 마크업 `build.py` 1554–1566 · `assets/styles.css` 2334–2344 `.load-error` |
+| 빈 필터 결과 + 초기화 | 모델 이름 필터 결과 0건이면 `#empty-state`와 `필터 초기화` 버튼 표시 | `assets/app.js` 828–854 `wireFilter()`(846–848 빈 결과 판정, 852 초기화 버튼) · 마크업 `build.py` 1546 `empty_state_html()` · `assets/styles.css` 2374 `.empty-state` |
+| 잘못된 URL 쿼리 | 지원하지 않는 값이면 기본값으로 되돌리고 안내 박스 | `assets/app.js` 113–118 `RC3.notice()`, 호출 950(CGM)·1069(프린터)·1205(콘택트렌즈) |
+| localStorage 차단 | `try/catch` + 메모리 폴백 + `.storage-note` 안내 | `assets/app.js` 65–105(`storageOK` 65, `storeGet` 73, `storeSet` 83, `refreshStorageNotes` 103) · `.storage-note` 요소 `build.py` 1275·1290·1507·1736 |
+| 저장 조건 변동 이력 | 방문 시 저장 조건을 다시 계산해 달라졌으면 새 스냅샷 추가, 배지 표시 | `assets/app.js` 582 `histSnapshot()`, 601 `appendHistory()`, 619 `recordHistory()`, 637 `renderHistory()`, 550–551 `renderSaved()`에서 호출 · 마크업 `build.py` 1278 `history_box` |
+| 이번 주 바뀐 것 카드 | 정적 HTML 렌더 후 JS가 최신 데이터로 재계산 | `build.py` 1065 `this_week_html` · `assets/app.js` 1212–1269 `RC3.renderThisWeek()`, 호출 1371 |
+
+### 모바일 반응형 미디어쿼리 위치 (`assets/styles.css`)
+
+| 줄 | 미디어쿼리 | 내용 |
+| --- | --- | --- |
+| 1691 | `@media (max-width: 960px)` | 영수증 카드 2열, 상세 레이아웃 1열(`.layout`), 사이드 패널 고정 해제, 2단 → 1단 |
+| 1713 | `@media (max-width: 760px)` | 모바일 기본: `.wrap` 여백 16px, 영수증 카드 1열(최대 480px), 헤더·표·내비 축소 |
+| 1850 | `@media (max-width: 420px)` | 소형 화면 글꼴·브랜드·내비 추가 축소 |
+| 2568 | `@media (max-width: 520px)` | 대표 차액 숫자 42~64px, 가정 한 줄 글자 크기 |
+| 2581 | `@media (max-width: 860px)` | 빠른 계산 1열, 주간 변동판 1열 |
+| 2592 | `@media (max-width: 520px)` | `.quick-box`·`.saved-box`·`.history-box`·`.this-week-box`·`.weekly-box`·`.cta-box` 패딩 축소, 슬라이더·버튼 100% |
+| 2883 | `@media (max-width: 860px)` | 4차 보강: 이번 주 카드 1열, 변동 이력 표를 2열 카드형으로(헤더 숨김, `data-label` 표시) |
+| 2907·2919 | `prefers-reduced-motion` · `print` | 모션 최소화, 인쇄 시 사이드·헤더 숨김 |
 
 ### 주요 역전 결과 (기본 조건 · 3년)
 
@@ -146,16 +182,17 @@ python3 -m http.server 8000
 - `ci/refresh-data.yml`: `.github/workflows/refresh-data.yml`(활성화됨, 커밋 `3a28d1f`)과 같은 내용의 템플릿 — 매주 월요일 06:00 KST(일 21:00 UTC): `python3 build.py --refresh` → `verify.py` → 비밀값 누출 검사 → 변경 시 `main`·`gh-pages` 커밋·푸시. 2026-12-30 수동 실행 run #52680644949에서 전 단계 success(커밋 `ffa20da`).
 - `verify.py`: `data/tco_verified_sources.json`을 독립적으로 다시 계산해 저장된 calc 값·`tco_calc_results.json`(20행)·순위표 4개·GenRank 순위 파일(id·name·slug·score)·**파생 기준값 `data/genrank_derived.json`(ai_top·diff_vs_ai_krw·same_budget_years·weekly_moves)**·출처 50건의 URL·확인일·근거를 대조합니다.
 - 폰트 폴더가 다른 환경에서는 `RC_FONT_DIR=/path/to/fonts python3 build.py` (Serif/Sans/Mono CJK KR `.ttf` 3종과 `OFL.txt` 포함)로 지정하세요. 폰트가 없으면 서브셋을 건너뛰고 시스템 폰트로 폴백합니다.
-- `_qa/qa_check.py`: 로컬 HTTP 서버를 띄워 Playwright(Chromium headless)로 390×844·1280×800 스크린샷과 상호작용을 검증합니다(**247개 체크** — 기존 171개 + 3차 보강 42개 + 4차 다듬기 34개: 가정 한 줄·대표 차액·CGM 한정 훅·의료기기 안내·영수증 텍스트 내용·모바일 넘침). 실행에는 `playwright` 패키지와 Chromium이 필요합니다.
+- `_qa/qa_check.py`: 로컬 HTTP 서버를 띄워 Playwright(Chromium headless)로 390×844·1280×800 스크린샷과 상호작용을 검증합니다(**265개 체크** — 기존 171개 + 3차 보강 42개 + 4차 다듬기 34개 + 4차 보강 18개: 이번 주 바뀐 것 카드·저장 조건 변동 이력 누적/배지/수동 기록·상세 미니 이력·코드 분리·JS 꺼짐 스켈레톤·모바일). 실행에는 `playwright` 패키지와 Chromium이 필요합니다.
 
 ```bash
-python3 _qa/qa_check.py     # 결과: 247/247 통과, 실패 0
+python3 _qa/qa_check.py     # 결과: 265/265 통과, 실패 0
 ```
 
-### 검증 요약 (2026-12-30 · 4차 다듬기 반영)
+### 검증 요약 (2027-01-01 · 4차 보강 반영)
 
 - `verify.py`: **오류 0건 / 경고 0건** — 계산값 20개 재계산, 순위표 4개, 출처 50건, 파생 기준값(ai_top·비교 차액·주간 변동 week_delta·window_delta) 대조
-- `_qa/qa_check.py`: **247개 체크 전부 통과** — 콘솔 오류 0, 실패 요청 0, 가로 넘침 0
+- `_qa/qa_check.py`: **265개 체크 전부 통과** — 콘솔 오류 0, 실패 요청 0, 가로 넘침 0
+  - 4차 보강: 첫 화면 `#this-week` 카드(첫 화면 안 노출·변동 7건·삼성 SL-M2030W 19→11 ▲8·바로잰 Fit 14→7 ▲7·캐논 PIXMA G3910 5→9 ▼4·역전 여부 한 줄), `#saved-history` 빈 상태 → 이전 주차 스냅샷 심고 재방문 시 새 스냅샷 누적·`방문 시 새 변동 1건` 배지·변동 사유·`이번 방문 새 변동`·수동 기록(`변동 없음 · 수동 기록`)·상세 사이드 미니 이력·콘택트렌즈 저장 시 첫 기록, 5개 페이지 인라인 `<style>`/`<script>` 코드 0건·`style` 속성 0건·외부 `styles.css`/`app.js`만 사용, JS 꺼짐 시 스켈레톤 숨김·정적 영수증 유지, 모바일 가로 넘침 0
   - 4차: 대표 차액 `+₩4,795,000`(≥70px)·꾸러미 `+₩5,515,000`, 카드 3장·가정 한 줄 3개, ‘꼴찌’ 훅 CGM 전용(프린터·콘택트렌즈 중립), CGM 가정 한 줄(1,095일 연속 사용·올림 계산 기준)·의료기기 안내·기간 변경 시 갱신, 영수증 텍스트(비교 제품·비교 기간·핵심 가정·기준일·GenRank.com 링크·라이브 URL·CGM 한정 훅·의료기기 안내), 모바일 4개 페이지 가로 넘침 없음
   - CGM·프린터·콘택트렌즈 슬라이더·프리셋·토글 조작 시 TCO·순위·계산식·판정 문구가 실제로 재계산되는지
   - 바로잰 Fit의 `별도·미확인` 배지가 모든 상태에서 유지되는지
@@ -192,7 +229,7 @@ python3 _qa/qa_check.py     # 결과: 247/247 통과, 실패 0
 ## 5. AI 도구 사용 범위 (투명 기재)
 
 - **데이터 수집**: GenRank API v2는 `fetch_genrank.py`가 서버 측(로컬 빌드·GitHub Actions)에서 `urllib.request`로 호출하고(키는 저장소 밖 금고·Repository secret 보관), 응답 스냅샷만 `data/`에 저장했습니다. 가격·교체 주기·출력매수는 2026-12-30에 공식 판매처·제조사 페이지를 직접 열어 기록했으며, AI가 가격을 추정해 넣은 값은 없습니다.
-- **제작**: 정적 생성 스크립트(`build.py`), 인터랙티브 스크립트(`assets/site.js`), 스타일(`assets/site.css`), 문구 초안은 AI 어시스턴트의 도움으로 작성했습니다. 화면의 모든 숫자는 `data/`의 JSON에서만 생성됩니다.
+- **제작**: 정적 생성 스크립트(`build.py`), 인터랙티브 스크립트(`assets/app.js`), 스타일(`assets/styles.css`), 문구 초안은 AI 어시스턴트의 도움으로 작성했습니다. 화면의 모든 숫자는 `data/`의 JSON에서만 생성됩니다.
 - **검증**: 별도 재계산 스크립트(`verify.py`)와 헤드리스 브라우저 QA(`_qa/qa_check.py`)로 숫자·동작을 대조했습니다.
 
 ---
@@ -225,6 +262,8 @@ Pages (`index.html`, `cgm/`, `printer/`, `contacts/`, `method/`) are pre-rendere
 
 Reproduce: `python3 build.py && python3 verify.py` (or `python3 build.py --refresh` with `GENRANK_API_KEY` set to re-fetch from GenRank API v2 first), then `python3 -m http.server 8000`. QA screenshots and automated browser checks live in `_qa/`.
 
+**4th-round reinforcement (2027-01-01):** a fixed “이번 주 바뀐 것” (what changed this week) card at the top of the first screen lists the seven GenRank rank movers of the week (`삼성 SL-M2030W 19→11 ▲8`, `바로잰 Fit 14→7 ▲7`, `캐논 PIXMA G3910 5→9 ▼4`, …) plus a one-line TCO-reversal status; a new “저장 조건 변동 이력” (saved-condition change history) view on `/` and in each detail sidebar records date, week, true No.1, AI No.1 and the 3-year gap for every saved condition on each visit (and on manual request) in `localStorage` key `rc3.savedHistory.v1`, flagging new changes with badges (`방문 시 새 변동`). CSS and JS are fully separated into `assets/styles.css` and `assets/app.js` (zero inline `<style>`/`<script>` code and zero `style` attributes across all five pages; the loading skeleton is hidden by CSS via an `html.js` class instead of `<noscript><style>`), and the README now includes a one-line local run (`python3 -m http.server 8000`), a table of error/empty/loading handling locations and a table of mobile media-query locations in `styles.css` with real line numbers. Playwright QA: 265 checks, 0 failures.
+
 ---
 
 ## 8. 디렉터리
@@ -243,7 +282,7 @@ real-cost-3y/
 ├── .github/workflows/refresh-data.yml  # GitHub Actions 주간 자동 갱신 (활성화됨 · 매주 월요일 06:00 KST)
 ├── ci/refresh-data.yml   # 같은 내용의 템플릿
 ├── assets/
-│   ├── site.css, site.js, favicon.svg
+│   ├── styles.css, app.js, favicon.svg   # 스타일·스크립트 분리 (인라인 <style>/<script> 코드 0건)
 │   ├── og-image.png, og-cgm.png, og-printer.png, og-contacts.png
 │   └── fonts/noto-{serif,sans,mono}-sub.woff2, OFL.txt
 ├── data/                 # API 키 없는 정적 JSON 스냅샷
