@@ -1038,6 +1038,7 @@ def _stairs_printer_html(d, root):
     <h2 class="stair-title" id="stairs-title">월 출력량 50~500장 — 3년 비용과 우위는 어디서 바뀌나</h2>
     <p class="stair-deck">잉크 1병·토너 1통을 통째로 사는 <b>구매 단위 올림</b> 기준으로 계산했습니다. 검증 영수증의 기본 계산(잉크 용량 비례 배분)을 함께 표시합니다. 비교: AI 최상위 문서 프린터 <b>{esc(a_short)}</b> vs 진짜 유지비 1위 <b>{esc(w_short)}</b> (+ 참고: 흑백 레이저). 3년 = 36개월 · 동봉 잉크 차감 · 모든 페이지가 4색을 쓰는 복합 문서 1장 기준.</p>
     <p class="stair-result" id="stair-result">{result}</p>
+    <p class="stair-src">순위·점수 출처: {gr_link("products-electronics-printers")} (GenRank {WEEK} 주차 한국 인덱스)</p>
     <ol class="dom-strip" aria-label="월 출력량 구간별 우위">{segs}</ol>
     <div class="table-scroll">
       <table class="stair-table">
@@ -1108,6 +1109,7 @@ def _stairs_contacts_html(d, root):
     <h2 class="stair-title" id="stairs-title">주 착용일 1~7일 — 한달용이 원데이보다 싸지는 정확한 경계</h2>
     <p class="stair-deck">원데이는 착용일수에 비례해 필요 렌즈를 구하고 <b>30매 팩 단위로 올림</b>하며, 한달용은 착용일수와 무관하게 매월 교체(36개월 × 양안 2개 = 72개 → 6매 12팩) + 관리액 36병(1병 = 1개월 가정)으로 계산했습니다. 비교: AI 추천 1위 원데이 <b>{esc(d_short)}</b> vs 최저가 한달용 <b>{esc(m_short)}</b> · 3년(1,095일) · 양안 착용.</p>
     <p class="stair-result" id="stair-result">{result}</p>
+    <p class="stair-src">순위·점수 출처: {gr_link("products-health-contacts")} (GenRank {WEEK} 주차 한국 인덱스)</p>
     <ol class="dom-strip" aria-label="주 착용일별 우위">{segs}</ol>
     <div class="table-scroll">
       <table class="stair-table">
@@ -1179,6 +1181,7 @@ def _stairs_cgm_html(d, root):
     <p class="stair-deck">필요 센서 수 = ⌈기간 일수 ÷ 공식 착용일수⌉로 올림하고, 꾸러미는 개당 단가가 가장 낮은 공식 꾸러미를 최대한 채운 뒤 남는 수량은 단품가로 계산했습니다. 비교: AI 추천 1위 <b>{esc(a_short)}</b> vs 진짜 유지비 1위 <b>{esc(w_short)}</b> · 비급여 공식 판매가.</p>
     <p class="stair-result" id="stair-result">{result}</p>
     <p class="med-note" role="note"><b>의료기기 안내</b>{CGM_DISCLAIMER}</p>
+    <p class="stair-src">순위·점수 출처: {gr_link("products-health-monitors")} (GenRank {WEEK} 주차 한국 인덱스)</p>
     <ol class="dom-strip" aria-label="기간·꾸러미 조건별 우위">{segs}</ol>
     <div class="table-scroll">
       <table class="stair-table">
@@ -1323,10 +1326,110 @@ def contact_source_ids(m):
     return uniq(ids)
 
 
+# ==========================================================================
+# 5차 보강 헬퍼 — ① 첫 HTML 인라인 핵심 CSS ② 순위 숫자 옆 GenRank 링크 ③ 상태 안내 배너
+# ==========================================================================
+GR_CAT = {
+    "cgm": "products-health-monitors",
+    "printer": "products-electronics-printers",
+    "contacts": "products-health-contacts",
+}
+# styles.css에서 /* rc:core:start 이름 */ ... /* rc:core:end 이름 */ 로 표시한 블록 중
+# 페이지 종류별로 첫 HTML <style id="rc-core-css">에 인라인할 블록을 고른다.
+CORE_CSS_GROUPS = {
+    "home": ["base-typography", "header", "paper", "stamp", "hero", "section", "receipts-card", "buttons", "notice",
+             "footer", "responsive-base", "hidden", "states", "hero-diff", "rc-extras", "this-week", "hero-budget",
+             "qs-cards", "gr-link", "slow-notice"],
+    "detail": ["base-typography", "header", "paper", "stamp", "hero", "section", "receipts-card", "buttons", "notice",
+               "footer", "responsive-base", "hidden", "states", "detail-top", "rc-extras", "gr-link", "slow-notice"],
+    "method": ["base-typography", "header", "paper", "buttons", "notice", "footer", "responsive-base", "hidden",
+               "gr-link", "slow-notice"],
+    "q": ["base-typography", "header", "paper", "stamp", "hero", "section", "buttons", "notice", "footer",
+          "responsive-base", "hidden", "q-pages", "gr-link", "slow-notice"],
+}
+_CORE_BLOCKS = None
+
+
+def _core_blocks():
+    global _CORE_BLOCKS
+    if _CORE_BLOCKS is None:
+        src = (ASSETS / "styles.css").read_text(encoding="utf-8")
+        _CORE_BLOCKS = dict(re.findall(r"/\* rc:core:start ([a-z\-]+) \*/\n(.*?)\n/\* rc:core:end \1 \*/", src, flags=re.S))
+    return _CORE_BLOCKS
+
+
+def core_css(root, page):
+    """첫 HTML만 읽어도 디자인(레이아웃·타이포·색상·여백·카드·반응형 @media)이 그대로 보이도록
+    assets/styles.css의 핵심 블록을 그대로 추출해 <style id="rc-core-css">에 넣는다.
+    assets/styles.css(전체)는 <link rel="stylesheet">로 그대로 함께 불러오므로 렌더링 결과는 같다."""
+    if page == "home":
+        group = "home"
+    elif page.startswith("q-"):
+        group = "q"
+    elif page in ("cgm", "printer", "contacts"):
+        group = "detail"
+    else:
+        group = "method"
+    blocks = _core_blocks()
+    parts = []
+    for name in CORE_CSS_GROUPS[group]:
+        b = blocks.get(name)
+        if not b:
+            raise SystemExit(f"styles.css에 rc:core 블록 '{name}'이 없습니다")
+        parts.append(b.strip("\n"))
+    css = "\n".join(parts)
+    # 인라인 <style>의 url()은 문서 기준으로 풀리므로 글꼴 경로를 페이지 루트 기준으로 바꾼다
+    css = css.replace('url("fonts/', f'url("{root}assets/fonts/')
+    return css
+
+
+def gr_link(cat_key, cls="gr-link", label="GenRank.com"):
+    """순위·비교 숫자 옆에 붙는 작은 GenRank 카테고리 순위 페이지 링크(새 창)."""
+    name = CATS[cat_key]["name_ko"]
+    return (
+        f'<a class="{cls}" href="{GENRANK_CAT}{cat_key}" target="_blank" rel="noopener noreferrer" '
+        f'aria-label="GenRank.com {esc(name)} 순위 페이지 새 창에서 열기">{label}'
+        f'<span class="gr-arrow" aria-hidden="true"> ↗</span></a>'
+    )
+
+
+def gr_inline(cat_key, text):
+    """순위 숫자 자체(예: #3)를 GenRank 카테고리 페이지로 연결하는 인라인 링크."""
+    name = CATS[cat_key]["name_ko"]
+    return (
+        f'<a class="gr-inline" href="{GENRANK_CAT}{cat_key}" target="_blank" rel="noopener noreferrer" '
+        f'aria-label="GenRank.com {esc(name)} 순위 페이지 새 창에서 열기">{text}<span class="gr-arrow" aria-hidden="true"> ↗</span></a>'
+    )
+
+
+def state_banners_html(with_skeleton=True):
+    """느린 응답 안내 배너 · 데이터/API 불러오기 실패(재시도 포함) 배너.
+    기본은 hidden이고 app.js boot()가 상태에 따라 켠다. JS가 꺼져 있으면 보이지 않는다(정적 영수증 유지)."""
+    skel = """  <div class="load-state" id="load-state" role="status" aria-live="polite">
+    <div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    <p class="load-text">GenRank 순위·공식 판매가 데이터를 불러와 영수증을 다시 계산하는 중입니다…</p>
+  </div>
+"""
+    return skel + """  <aside class="notice notice-info slow-notice" id="slow-notice" role="status" aria-live="polite" hidden>
+    <p class="notice-title">응답이 평소보다 느립니다</p>
+    <p id="slow-notice-text">GenRank 순위·공식 판매가 데이터를 불러오는 중입니다. 로딩이 1초를 넘기면 이 안내가 뜨고, 끝나면 영수증이 자동으로 갱신됩니다. 계속 이 화면이면 <b>다시 시도</b>를 눌러 주세요.</p>
+  </aside>
+  <aside class="notice notice-red load-error" id="load-error" role="alert" hidden>
+    <p class="notice-title">영수증 데이터를 불러오지 못했습니다</p>
+    <p id="load-error-text">GenRank 순위·가격 데이터(JSON)를 불러오지 못해 기본 조건의 정적 영수증을 그대로 보여드립니다. 아래 <b>다시 시도</b>를 눌러 다시 불러와 보세요.</p>
+    <div class="cta-row">
+      <button class="btn" id="retry-btn" type="button">다시 시도</button>
+      <a class="btn" href="./">기본 영수증 새로 보기</a>
+    </div>
+    <p class="state-hint">※ 실패해도 정적 HTML 영수증은 지워지지 않습니다. 정상 동작 확인용: 주소 뒤에 <span class="mono">?state=slow</span> · <span class="mono">?state=error</span> · <span class="mono">?state=error-once</span> · <span class="mono">?state=empty</span></p>
+  </aside>"""
+
+
 def page_head(page, title, desc, canonical_path, og_image, og_alt, root, ld, extra_head=""):
     canonical = SITE_URL + canonical_path
     og_url = SITE_URL + "assets/" + og_image
     ld_s = json.dumps(ld, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    core_block = core_css(root, page)
     return f"""<!doctype html>
 <html lang="ko">
 <head>
@@ -1352,6 +1455,15 @@ def page_head(page, title, desc, canonical_path, og_image, og_alt, root, ld, ext
 <meta name="theme-color" content="#F7F4EC">
 <link rel="icon" href="{root}assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="{root}assets/styles.css">
+<style id="rc-core-css">
+/* ==========================================================================
+   핵심 디자인 CSS (인라인) — 레이아웃·타이포(글꼴·크기)·색상·여백·카드·반응형(@media)
+   첫 HTML만 읽어도 화면 디자인을 그대로 확인할 수 있도록 assets/styles.css의 핵심 블록을 그대로 넣었습니다.
+   전체 스타일시트는 위 <link rel="stylesheet" href="{root}assets/styles.css">와 같은 내용이며 함께 적용됩니다.
+   모바일 배치 규칙은 이 블록 안의 @media (max-width: 960px / 860px / 760px / 520px / 420px) 입니다.
+   ========================================================================== */
+{core_block}
+</style>
 <script type="application/ld+json">{ld_s}</script>{extra_head}
 </head>"""
 
@@ -1399,6 +1511,7 @@ def site_footer(root):
   <div class="wrap">
     <p class="foot-source">출처: <a href="{GENRANK_BASE}" target="_blank" rel="noopener noreferrer">GenRank.com</a> (한국 인덱스 \u00b7 {WEEK} 주차)</p>
     <p class="foot-links">GenRank 카테고리: {links}</p>
+    <p class="foot-links">순위\u00b7비교 숫자 옆 <a class="gr-link" href="{GENRANK_CAT}products-health-monitors" target="_blank" rel="noopener noreferrer" aria-label="GenRank.com 가정용 건강 측정기기 순위 페이지 새 창에서 열기">GenRank.com<span class="gr-arrow" aria-hidden="true"> ↗</span></a> 링크는 그 순위가 나온 GenRank 카테고리 순위 페이지(새 창)로 이동합니다.</p>
     <p class="foot-links"><a href="{root}method/">계산식\u00b7출처 50건\u00b7한계</a> \u00b7 <a href="{root}">메인</a> \u00b7 데이터 기준일 {COLLECTED} \u00b7 통화 KRW(부가세 포함) \u00b7 배송비\u00b7쿠폰 미반영</p>
     <p class="foot-fine">GenRank.com 순위는 AI 서비스가 추천한 정도를 집계한 지수이며 제품의 품질\u00b7판매 순위가 아닙니다. 이 사이트의 3년 총비용은 공개된 공식 판매가와 명시된 가정으로 계산한 참고값으로, 의료\u00b7구매에 대한 전문 자문이 아닙니다. 쿠키\u00b7추적 스크립트를 사용하지 않습니다.</p>
     <p class="foot-fine">\u00a9 2026 고른 뒤 3년: 진짜 유지비 1위 \u2014 GenRank.com 개발\u00b7영상 공모전 2027 출품작</p>
@@ -1476,12 +1589,13 @@ def build_landing():
     elif hero_top["key"] == "printer" and diff_prn_300 > diff_prn_100:
         hero_alt = f'월 300장이면 차액은 <b>+{krw(diff_prn_300)}</b>까지 벌어집니다.'
     hero_others = " · ".join(
-        f'<span class="hd-amt">{o["short"]} +{krw(o["diff"])}</span>' for o in hero_candidates if o is not hero_top
+        f'<span class="hd-amt">{o["short"]} +{krw(o["diff"])} {gr_link(GR_CAT[o["key"]], cls="gr-link gr-mini")}</span>'
+        for o in hero_candidates if o is not hero_top
     )
     hero_diff_html = f'''    <div class="hero-diff" id="hero-diff" role="group" aria-label="AI 추천 1위 대비 3년 총비용 최대 차액">
       <p class="hd-label">AI 추천 1위 vs 진짜 유지비 1위 · 3년 총비용 최대 차액</p>
       <p class="hd-num" aria-label="3년 총비용 최대 차액 {n_fmt(hero_top['diff'])}원"><span class="hd-sign">+</span><span class="hd-won">₩</span>{n_fmt(hero_top['diff'])}</p>
-      <p class="hd-sub">{hero_top['label']} · AI 1위 <b>{esc(hero_top['ai']['display_name_ko'])}</b> {krw(hero_top['ai_cost'])} → 진짜 1위 <b>{esc(hero_top['win']['display_name_ko'])}</b> {krw(hero_top['win_cost'])}</p>
+      <p class="hd-sub">{hero_top['label']} · AI 1위 <b>{esc(hero_top['ai']['display_name_ko'])}</b> {krw(hero_top['ai_cost'])} → 진짜 1위 <b>{esc(hero_top['win']['display_name_ko'])}</b> {krw(hero_top['win_cost'])} {gr_link(GR_CAT[hero_top['key']])}</p>
       <p class="hd-alt">{hero_alt}</p>
       <p class="hd-others">다른 카테고리 3년 차액 — {hero_others}</p>
     </div>'''
@@ -1504,8 +1618,8 @@ def build_landing():
             f'{short_display(_c["benchmark"]["display"])} {krw(_c["benchmark"]["cost_3y_krw"])} → {short_display(_c["winner"]["display"])} {krw(_c["winner"]["cost_3y_krw"])}',
         ))
     _sb_lis = "".join(
-        f'<li class="hb-item"><span class="hb-cat">{esc(s)}</span> <b class="hb-years">{dec_fmt(y, 1)}년</b> <span class="hb-note">{esc(n)}</span></li>'
-        for s, y, n in _sb_items
+        f'<li class="hb-item"><span class="hb-cat">{esc(sh)}</span> <b class="hb-years">{dec_fmt(y, 1)}년</b> <span class="hb-note">{esc(n)}</span> {gr_link(k, cls="gr-link gr-mini")}</li>'
+        for (k, sh), (s, y, n) in zip(_sb_specs, _sb_items)
     )
     hero_budget_html = f'''    <div class="hero-budget" id="same-budget" role="group" aria-label="AI 1위 3년 예산이면 진짜 1위를 쓸 수 있는 기간">
       <p class="hb-label">SAME BUDGET · AI 1위 3년 예산이면 진짜 1위를</p>
@@ -1554,14 +1668,14 @@ def build_landing():
     for _k in CAT_KEYS:
         for _mv in weekly_moves(_k):
             if _mv.get("week_delta"):
-                all_moves.append({**_mv, "cat_short": _cat_short[_k]})
+                all_moves.append({**_mv, "cat_short": _cat_short[_k], "cat_key": _k})
     all_moves.sort(key=lambda x: -abs(x["week_delta"]))
     tw_items = "\n".join(
         f'        <li class="tw-move {"tw-up" if x["week_delta"] > 0 else "tw-down"}">'
         f'<span class="tw-delta">{delta_ko(x["week_delta"])}</span>'
         f'<b class="tw-model">{esc(short_display(x["display"]))}</b>'
         f'<span class="tw-ranks">{x["prev_rank"]}위 → {x["rank"]}위</span>'
-        f'<span class="tw-cat">{x["cat_short"]}</span></li>'
+        f'<span class="tw-cat">{x["cat_short"]} {gr_link(x["cat_key"], cls="gr-link gr-mini")}</span></li>'
         for x in all_moves[:10]
     )
     rev_parts = []
@@ -1603,7 +1717,7 @@ def build_landing():
     ]
     weekly_grid = "\n".join(
         f'      <div class="weekly-cat"><h3>{esc(CATS[k]["name_ko"])}</h3><p>{esc(weekly_summary_text(k))}</p>'
-        f'<a href="{href}">{label} →</a></div>'
+        f'<a href="{href}">{label} →</a> {gr_link(k, cls="gr-link gr-mini")}</div>'
         for k, href, label in weekly_cats
     )
 
@@ -1617,10 +1731,10 @@ def build_landing():
     q_l_ai = len_ai
     q_l_ai_r = lens_calc(q_l_ai, 2, 3, True, False)
 
-    def qres(win_m, win_cost, ai_m, ai_cost):
+    def qres(win_m, win_cost, ai_m, ai_cost, cat_key):
         if ai_cost > win_cost:
-            return f"진짜 1위 <b>{esc(win_m['display_name_ko'])} {krw(win_cost)}</b> · AI 1위 {esc(ai_m['display_name_ko'])} {krw(ai_cost)}보다 <b>+{krw(ai_cost - win_cost)}</b>"
-        return f"진짜 1위 <b>{esc(win_m['display_name_ko'])} {krw(win_cost)}</b> · AI 1위와 동일"
+            return f"진짜 1위 <b>{esc(win_m['display_name_ko'])} {krw(win_cost)}</b> · AI 1위 {esc(ai_m['display_name_ko'])} {krw(ai_cost)}보다 <b>+{krw(ai_cost - win_cost)}</b> {gr_link(cat_key, cls='gr-link gr-mini')}"
+        return f"진짜 1위 <b>{esc(win_m['display_name_ko'])} {krw(win_cost)}</b> · AI 1위와 동일 {gr_link(cat_key, cls='gr-link gr-mini')}"
 
     title = "고른 뒤 3년: 진짜 유지비 1위 — AI 추천 1위, 3년 뒤에도 1위일까?"
     desc = (
@@ -1650,7 +1764,7 @@ def build_landing():
         <p class="rc-week"><span>이번 주 변동</span> {esc(weekly_summary_text('products-health-monitors'))}</p>
         <hr class="cutline">
         <div class="rc-block">
-          <p class="rc-label">AI 추천 {cgm_ai['genrank']['rank']}위 · GenRank {WEEK} 주차</p>
+          <p class="rc-label">AI 추천 {cgm_ai['genrank']['rank']}위 · GenRank {WEEK} 주차 {gr_link('products-health-monitors')}</p>
           <p class="rc-model">{esc(cgm_ai['display_name_ko'])}</p>
           <p class="rc-calc">센서 {r_dex['sensors']}개 × {krw(cgm_ai['price']['price_krw'])}</p>
           <p class="rc-sum"><span>3년 합계</span><b>{krw(r_dex['cost'])}</b></p>
@@ -1658,7 +1772,7 @@ def build_landing():
         <hr class="cutline dotted">
         <div class="rc-block rc-win">
           <span class="stamp">역전</span>
-          <p class="rc-label">진짜 유지비 1위 · AI 추천 {cgm_win['genrank']['rank']}위</p>
+          <p class="rc-label">진짜 유지비 1위 · AI 추천 {cgm_win['genrank']['rank']}위 {gr_link('products-health-monitors')}</p>
           <p class="rc-model">{esc(cgm_win['display_name_ko'])}</p>
           <p class="rc-calc">센서 {r_care['sensors']}개 × {krw(cgm_win['price']['price_krw'])}</p>
           <p class="rc-sum"><span>3년 합계</span><b>{krw(r_care['cost'])}</b></p>
@@ -1681,7 +1795,7 @@ def build_landing():
         <p class="rc-week"><span>이번 주 변동</span> {esc(weekly_summary_text('products-electronics-printers'))}</p>
         <hr class="cutline">
         <div class="rc-block">
-          <p class="rc-label">AI 추천 최상위 문서 프린터 · #{prn_ai['genrank']['rank']}</p>
+          <p class="rc-label">AI 추천 최상위 문서 프린터 · #{prn_ai['genrank']['rank']} {gr_link('products-electronics-printers')}</p>
           <p class="rc-model">{esc(prn_ai['display_name_ko'])}</p>
           <p class="rc-calc">본체 {krw(prn_ai['body_price']['price_krw'])} + 잉크 {krw(t730_100['inkCost'])}</p>
           <p class="rc-sum"><span>3년 합계</span><b>{krw(t730_100['cost'])}</b></p>
@@ -1689,7 +1803,7 @@ def build_landing():
         <hr class="cutline dotted">
         <div class="rc-block rc-win">
           <span class="stamp">역전</span>
-          <p class="rc-label">진짜 유지비 1위 · AI 추천 {prn_win['genrank']['rank']}위</p>
+          <p class="rc-label">진짜 유지비 1위 · AI 추천 {prn_win['genrank']['rank']}위 {gr_link('products-electronics-printers')}</p>
           <p class="rc-model">{esc(prn_win['display_name_ko'])}</p>
           <p class="rc-calc">본체 {krw(prn_win['body_price']['price_krw'])} + 잉크 {krw(g3910_100['inkCost'])}</p>
           <p class="rc-sum"><span>3년 합계</span><b>{krw(g3910_100['cost'])}</b></p>
@@ -1711,7 +1825,7 @@ def build_landing():
         <p class="rc-week"><span>이번 주 변동</span> {esc(weekly_summary_text('products-health-contacts'))}</p>
         <hr class="cutline">
         <div class="rc-block">
-          <p class="rc-label">AI 추천 {len_ai['genrank']['rank']}위 · GenRank {WEEK} 주차</p>
+          <p class="rc-label">AI 추천 {len_ai['genrank']['rank']}위 · GenRank {WEEK} 주차 {gr_link('products-health-contacts')}</p>
           <p class="rc-model">{esc(lens_short(len_ai))}</p>
           <p class="rc-calc">{r_oasys['packs']}팩 × {krw(len_ai['price']['price_krw'])}</p>
           <p class="rc-sum"><span>3년 합계</span><b>{krw(r_oasys['cost'])}</b></p>
@@ -1719,7 +1833,7 @@ def build_landing():
         <hr class="cutline dotted">
         <div class="rc-block rc-win">
           <span class="stamp">역전</span>
-          <p class="rc-label">진짜 유지비 1위 · AI 추천 {len_win['genrank']['rank']}위</p>
+          <p class="rc-label">진짜 유지비 1위 · AI 추천 {len_win['genrank']['rank']}위 {gr_link('products-health-contacts')}</p>
           <p class="rc-model">{esc(len_win['display_name_ko'])}</p>
           <p class="rc-calc">{r_vita['packs']}팩 × {krw(len_win['price']['price_krw'])} + 관리액 {r_vita['bottles']}병 {krw(r_vita['solCost'])}</p>
           <p class="rc-sum"><span>3년 합계</span><b>{krw(r_vita['cost'])}</b></p>
@@ -1754,7 +1868,7 @@ def build_landing():
           <output class="quick-out" id="q-cgm-year-out" for="q-cgm-year">3년</output>
           <label class="quick-switch"><input type="checkbox" id="q-cgm-bundle"> 꾸러미 할인</label>
         </div>
-        <p class="quick-res" id="q-cgm-res" aria-live="polite">{qres(cgm_win, r_care['cost'], cgm_ai, r_dex['cost'])}</p>
+        <p class="quick-res" id="q-cgm-res" aria-live="polite">{qres(cgm_win, r_care['cost'], cgm_ai, r_dex['cost'], 'products-health-monitors')}</p>
         <a class="btn quick-go" id="q-cgm-go" href="cgm/?y=3">영수증으로 →</a>
       </div>
       <div class="quick-row" data-qrow="printer">
@@ -1764,7 +1878,7 @@ def build_landing():
           <output class="quick-out" id="q-prn-monthly-out" for="q-prn-monthly">월 300장</output>
           <label class="quick-switch"><input type="checkbox" id="q-prn-deduct" checked> 동봉 잉크 포함</label>
         </div>
-        <p class="quick-res" id="q-prn-res" aria-live="polite">{qres(q_p_win, q_p_win_r['cost'], q_p_ai, q_p_ai_r['cost'])}</p>
+        <p class="quick-res" id="q-prn-res" aria-live="polite">{qres(q_p_win, q_p_win_r['cost'], q_p_ai, q_p_ai_r['cost'], 'products-electronics-printers')}</p>
         <a class="btn quick-go" id="q-prn-go" href="printer/?m=300&inc=1">영수증으로 →</a>
       </div>
       <div class="quick-row" data-qrow="contacts">
@@ -1774,7 +1888,7 @@ def build_landing():
           <output class="quick-out" id="q-len-w-out" for="q-len-w">주 2일</output>
           <label class="quick-switch"><input type="checkbox" id="q-len-sol" checked> 관리액 포함</label>
         </div>
-        <p class="quick-res" id="q-len-res" aria-live="polite">{qres(q_l_win, q_l_win_r['cost'], q_l_ai, q_l_ai_r['cost'])}</p>
+        <p class="quick-res" id="q-len-res" aria-live="polite">{qres(q_l_win, q_l_win_r['cost'], q_l_ai, q_l_ai_r['cost'], 'products-health-contacts')}</p>
         <a class="btn quick-go" id="q-len-go" href="contacts/?w=2&y=3&sol=1&b90=0">영수증으로 →</a>
       </div>
     </div>
@@ -1822,6 +1936,7 @@ def build_landing():
 
     body = f"""{site_header(root, "", None)}
 <main id="main" class="wrap">
+{state_banners_html(with_skeleton=False)}
   <section class="hero">
     <p class="kicker">GENRANK.COM 개발·영상 공모전 2027 출품작 · 데이터 기준일 {COLLECTED}</p>
     <p class="hero-q" id="hero-q">{_hero_q}</p>
@@ -2053,6 +2168,7 @@ def weekly_strip_html(cat_key):
         f'  <p class="weekly-strip" id="weekly-strip"><span class="weekly-kicker">이번 주 GenRank 변동 · {WEEK} vs {PREV_WEEK}</span> '
         + "".join(badges)
         + (f' <span class="weekly-win">{" · ".join(wtxt)}</span>' if wtxt else "")
+        + ' ' + gr_link(cat_key, cls="gr-link gr-mini")
         + '</p>'
     )
 
@@ -2074,18 +2190,7 @@ def empty_state_html():
 
 
 def load_state_html():
-    return '''  <div class="load-state" id="load-state" role="status" aria-live="polite">
-    <div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
-    <p class="load-text">GenRank 순위·공식 판매가 데이터를 불러와 영수증을 다시 계산하는 중입니다…</p>
-  </div>
-  <aside class="notice notice-red load-error" id="load-error" role="alert" hidden>
-    <p class="notice-title">영수증 데이터를 불러오지 못했습니다</p>
-    <p id="load-error-text">잠시 후 다시 시도해 주세요.</p>
-    <div class="cta-row">
-      <button class="btn" id="retry-btn" type="button">다시 시도</button>
-      <a class="btn" href="./">기본 영수증 새로 보기</a>
-    </div>
-  </aside>'''
+    return state_banners_html(with_skeleton=True)
 
 
 def next_actions_html(root, cat_key):
@@ -2174,9 +2279,10 @@ def cgm_item_html(m, r, pos):
             <div class="li-rank">
               <span class="rank-num" data-role="rank">{pos + 1}</span>
               <span class="stamp" data-role="stamp"{stamp_hidden}>진짜 유지비 1위</span>
+              {gr_link("products-health-monitors", cls="gr-link gr-rank-link")}
             </div>
             <div class="li-model">
-              <p class="li-kicker">GENRANK AI 추천 <b>#{g['rank']}</b> · 점수 {g['score']:.1f} {mv_badge} <span class="move">{esc(mv_txt)}</span></p>
+              <p class="li-kicker">GENRANK AI 추천 {gr_inline("products-health-monitors", "#" + str(g['rank']))} · 점수 {g['score']:.1f} {mv_badge} <span class="move">{esc(mv_txt)}</span></p>
               <h3 class="li-name">{esc(m['display_name_ko'])}</h3>
               <p class="li-maker">{esc(m['manufacturer'])}</p>
               <div class="li-tags">{''.join(tags)}</div>
@@ -2431,6 +2537,7 @@ def printer_yield_note(m):
 
 def printer_item_html(m, r, pos):
     g = m["genrank"]
+    GRK = "products-electronics-printers"
     kind = printer_kind(m)
     sp = sparkline("products-electronics-printers", g["name"])
     mv_badge, mv_txt = item_move_html("products-electronics-printers", g)
@@ -2484,9 +2591,10 @@ def printer_item_html(m, r, pos):
             <div class="li-rank">
               <span class="rank-num" data-role="rank">{pos + 1}</span>
               <span class="stamp" data-role="stamp"{stamp_hidden}>진짜 유지비 1위</span>
+              {gr_link(GRK, cls="gr-link gr-rank-link")}
             </div>
             <div class="li-model">
-              <p class="li-kicker">GENRANK AI 추천 <b>#{g['rank']}</b> · 점수 {g['score']:.1f} {mv_badge} <span class="move">{esc(mv_txt)}</span></p>
+              <p class="li-kicker">GENRANK AI 추천 {gr_inline(GRK, "#" + str(g['rank']))} · 점수 {g['score']:.1f} {mv_badge} <span class="move">{esc(mv_txt)}</span></p>
               <h3 class="li-name">{esc(m['display_name_ko'])}</h3>
               <div class="li-tags">{''.join(tags)}</div>
               <figure class="spark">
@@ -2727,6 +2835,7 @@ def build_printer():
 # ==========================================================================
 def contacts_item_html(m, r, pos):
     g = m["genrank"]
+    GRK = "products-health-contacts"
     sp = sparkline("products-health-contacts", g["name"])
     mv_badge, mv_txt = item_move_html("products-health-contacts", g)
     search = f"{m['display_name_ko']} {g['name']} {lens_short(m)} {'원데이' if m['replacement'] == 'daily' else '한달용'}".lower()
@@ -2772,9 +2881,10 @@ def contacts_item_html(m, r, pos):
             <div class="li-rank">
               <span class="rank-num" data-role="rank">{pos + 1}</span>
               <span class="stamp" data-role="stamp"{stamp_hidden}>진짜 유지비 1위</span>
+              {gr_link(GRK, cls="gr-link gr-rank-link")}
             </div>
             <div class="li-model">
-              <p class="li-kicker">GENRANK AI 추천 <b>#{g['rank']}</b> · 점수 {g['score']:.1f} {mv_badge} <span class="move">{esc(mv_txt)}</span></p>
+              <p class="li-kicker">GENRANK AI 추천 {gr_inline(GRK, "#" + str(g['rank']))} · 점수 {g['score']:.1f} {mv_badge} <span class="move">{esc(mv_txt)}</span></p>
               <h3 class="li-name">{esc(m['display_name_ko'])}</h3>
               <div class="li-tags">{''.join(tags)}</div>
               <figure class="spark">
@@ -2839,6 +2949,7 @@ def landing_js_data():
         "prevWeek": PREV_WEEK,
         "collected": COLLECTED,
         "siteUrl": SITE_URL,
+        "genrankCat": GENRANK_CAT,
         "cgm": cgm_js_data(),
         "printer": printer_js_data(),
         "contacts": contacts_js_data(),
@@ -3372,10 +3483,10 @@ def build_q_cgm():
     </ul>
     <div class="q-answer paper" id="q-answer" role="group" aria-label="질문의 답 — CGM 3년 비용 비교">
       <div class="qa-grid">
-        <div class="qa-card qa-ai"><p class="qa-tag">AI 추천 1위 · GenRank #{ai_rank}</p><p class="qa-model">{esc(ai_short)}</p><p class="qa-cost">{krw(r3s['ai']['cost_krw'])}</p><p class="qa-sub">센서 {r3s['ai']['sensors']}개 × {krw(ai_m['price']['price_krw'])} · 3년</p></div>
-        <div class="qa-card qa-win"><p class="qa-tag">진짜 유지비 1위 · AI #{win_rank}</p><p class="qa-model">{esc(win_short)}</p><p class="qa-cost">{krw(r3s['winner']['cost_krw'])}</p><p class="qa-sub">센서 {r3s['winner']['sensors']}개 × {krw(win_m['price']['price_krw'])} · 꾸러미 시 {krw(r3b['winner']['cost_krw'])}</p></div>
+        <div class="qa-card qa-ai"><p class="qa-tag">AI 추천 1위 · GenRank #{ai_rank} {gr_link(cat_key)}</p><p class="qa-model">{esc(ai_short)}</p><p class="qa-cost">{krw(r3s['ai']['cost_krw'])}</p><p class="qa-sub">센서 {r3s['ai']['sensors']}개 × {krw(ai_m['price']['price_krw'])} · 3년</p></div>
+        <div class="qa-card qa-win"><p class="qa-tag">진짜 유지비 1위 · AI #{win_rank} {gr_link(cat_key)}</p><p class="qa-model">{esc(win_short)}</p><p class="qa-cost">{krw(r3s['winner']['cost_krw'])}</p><p class="qa-sub">센서 {r3s['winner']['sensors']}개 × {krw(win_m['price']['price_krw'])} · 꾸러미 시 {krw(r3b['winner']['cost_krw'])}</p></div>
       </div>
-      <p class="qa-diff" id="q-diff"><span>차액</span> <b>+{krw(diff3)}</b> <small>꾸러미 시 +{krw(diff3b)} · 같은 3년 예산이면 {esc(win_short)}를 <b>{same_budget}년</b> 사용</small></p>
+      <p class="qa-diff" id="q-diff"><span>차액</span> <b>+{krw(diff3)}</b> <small>꾸러미 시 +{krw(diff3b)} · 같은 3년 예산이면 {esc(win_short)}를 <b>{same_budget}년</b> 사용</small> {gr_link(cat_key)}</p>
       <p class="qa-change" id="q-change"><b>우위 변화</b> {change_txt}</p>
     </div>
     <p class="med-note" id="q-med-note" role="note"><b>의료기기 안내</b>{CGM_DISCLAIMER}</p>
@@ -3401,7 +3512,7 @@ def build_q_cgm():
 </body>
 </html>
 '''
-    page = page_head("q-cgm", title, desc, "q/cgm-3year-cost/", "og-cgm.png", f"CGM 3년 비용 질문 — AI 추천 1위 {ai_short} vs 진짜 1위 {win_short}", root, ld) + "\n" + body
+    page = page_head("q-cgm", title, desc, "q/cgm-3year-cost/", "og-q-cgm.png", f"CGM 3년 비용 질문 — AI 추천 1위 {ai_short} vs 진짜 1위 {win_short}", root, ld) + "\n" + body
     out = BASE / "q" / "cgm-3year-cost"
     out.mkdir(parents=True, exist_ok=True)
     (out / "index.html").write_text(page, encoding="utf-8")
@@ -3464,10 +3575,10 @@ def build_q_printer():
     </ul>
     <div class="q-answer paper" id="q-answer" role="group" aria-label="질문의 답 — 프린터 3년 비용 비교">
       <div class="qa-grid">
-        <div class="qa-card qa-ai"><p class="qa-tag">AI 최상위 문서 프린터 · GenRank #{ai_m['genrank']['rank']}</p><p class="qa-model">{esc(ai_short)}</p><p class="qa-cost">{krw(r100['ai']['cost_krw'])}</p><p class="qa-sub">월 100장 · 본체 {krw(ai_m['body_price']['price_krw'])} + 잉크 {krw(r100['ai']['ink_krw'])}</p></div>
-        <div class="qa-card qa-win"><p class="qa-tag">진짜 유지비 1위 · AI #{win_m['genrank']['rank']}</p><p class="qa-model">{esc(win_short)}</p><p class="qa-cost">{krw(r100['winner']['cost_krw'])}</p><p class="qa-sub">월 100장 · 본체 {krw(win_m['body_price']['price_krw'])} + 잉크 {krw(r100['winner']['ink_krw'])}</p></div>
+        <div class="qa-card qa-ai"><p class="qa-tag">AI 최상위 문서 프린터 · GenRank #{ai_m['genrank']['rank']} {gr_link(cat_key)}</p><p class="qa-model">{esc(ai_short)}</p><p class="qa-cost">{krw(r100['ai']['cost_krw'])}</p><p class="qa-sub">월 100장 · 본체 {krw(ai_m['body_price']['price_krw'])} + 잉크 {krw(r100['ai']['ink_krw'])}</p></div>
+        <div class="qa-card qa-win"><p class="qa-tag">진짜 유지비 1위 · AI #{win_m['genrank']['rank']} {gr_link(cat_key)}</p><p class="qa-model">{esc(win_short)}</p><p class="qa-cost">{krw(r100['winner']['cost_krw'])}</p><p class="qa-sub">월 100장 · 본체 {krw(win_m['body_price']['price_krw'])} + 잉크 {krw(r100['winner']['ink_krw'])}</p></div>
       </div>
-      <p class="qa-diff" id="q-diff"><span>차액</span> <b>+{krw(r100['diff_krw'])}</b> <small>월 100장 · 같은 3년 예산이면 {esc(win_short)}를 <b>{same_budget}년</b> 사용</small></p>
+      <p class="qa-diff" id="q-diff"><span>차액</span> <b>+{krw(r100['diff_krw'])}</b> <small>월 100장 · 같은 3년 예산이면 {esc(win_short)}를 <b>{same_budget}년</b> 사용</small> {gr_link(cat_key)}</p>
       <p class="qa-change" id="q-change"><b>우위 변화</b> {change_txt}</p>
     </div>
     <p class="q-src" id="q-src"><b>공식 출처</b> {src_links} · <b>미확인</b> 자동 노즐·헤드 청소 잉크 제외(미확인) · 캐논 G3910 동봉 잉크 정량 여부 미확인(보수적 대안 병기) · 삼성 SL-M2030W 드럼 등 기타 소모품 null · 가격 기준일 {COLLECTED}</p>
@@ -3492,7 +3603,7 @@ def build_q_printer():
 </body>
 </html>
 '''
-    page = page_head("q-printer", title, desc, "q/printer-volume-cost/", "og-printer.png", f"프린터 월 출력량별 3년 유지비 질문 — {ai_short} vs {win_short}", root, ld) + "\n" + body
+    page = page_head("q-printer", title, desc, "q/printer-volume-cost/", "og-q-printer.png", f"프린터 월 출력량별 3년 유지비 질문 — {ai_short} vs {win_short}", root, ld) + "\n" + body
     out = BASE / "q" / "printer-volume-cost"
     out.mkdir(parents=True, exist_ok=True)
     (out / "index.html").write_text(page, encoding="utf-8")
@@ -3555,10 +3666,10 @@ def build_q_contacts():
     </ul>
     <div class="q-answer paper" id="q-answer" role="group" aria-label="질문의 답 — 콘택트렌즈 주 착용일별 비용 비교">
       <div class="qa-grid">
-        <div class="qa-card qa-ai"><p class="qa-tag">AI 추천 1위 · 원데이 · GenRank #{d_m['genrank']['rank']}</p><p class="qa-model">{esc(d_short)}</p><p class="qa-cost">{krw(r7['daily']['cost_krw'])}</p><p class="qa-sub">주 7일 · {r7['daily']['packs']}팩 × {krw(d_m['price']['price_krw'])} · 주 1일은 {krw(r1['daily']['cost_krw'])}</p></div>
-        <div class="qa-card qa-win"><p class="qa-tag">최저가 한달용 · GenRank #{m_m['genrank']['rank']}</p><p class="qa-model">{esc(m_short)}</p><p class="qa-cost">{krw(r7['monthly']['cost_krw'])}</p><p class="qa-sub">주 착용일과 무관하게 동일 · 관리액 포함(제외 시 {krw(r7['monthly']['cost_nosol_krw'])})</p></div>
+        <div class="qa-card qa-ai"><p class="qa-tag">AI 추천 1위 · 원데이 · GenRank #{d_m['genrank']['rank']} {gr_link(cat_key)}</p><p class="qa-model">{esc(d_short)}</p><p class="qa-cost">{krw(r7['daily']['cost_krw'])}</p><p class="qa-sub">주 7일 · {r7['daily']['packs']}팩 × {krw(d_m['price']['price_krw'])} · 주 1일은 {krw(r1['daily']['cost_krw'])}</p></div>
+        <div class="qa-card qa-win"><p class="qa-tag">최저가 한달용 · GenRank #{m_m['genrank']['rank']} {gr_link(cat_key)}</p><p class="qa-model">{esc(m_short)}</p><p class="qa-cost">{krw(r7['monthly']['cost_krw'])}</p><p class="qa-sub">주 착용일과 무관하게 동일 · 관리액 포함(제외 시 {krw(r7['monthly']['cost_nosol_krw'])})</p></div>
       </div>
-      <p class="qa-diff" id="q-diff"><span>차액</span> <b>+{krw(r7['diff_krw'])}</b> <small>주 7일 기준 · 같은 3년 예산이면 {esc(m_short)}를 <b>{same_budget}년</b> 사용 · 주 7일 차이 {krw(r7['diff_krw'])}</small></p>
+      <p class="qa-diff" id="q-diff"><span>차액</span> <b>+{krw(r7['diff_krw'])}</b> <small>주 7일 기준 · 같은 3년 예산이면 {esc(m_short)}를 <b>{same_budget}년</b> 사용 · 주 7일 차이 {krw(r7['diff_krw'])}</small> {gr_link(cat_key)}</p>
       <p class="qa-change" id="q-change">{change_txt}</p>
     </div>
     <p class="q-src" id="q-src"><b>공식 출처</b> {src_links} · <b>미확인</b> 관리액 1병=1개월은 계산 가정(제조사 공식 문구 미확인) · 검안·상담 비용과 쿠폰·배송비는 범위 밖 · 한달용은 착용일수와 무관하게 매월 교체로 가정 · 가격 기준일 {COLLECTED}</p>
@@ -3583,7 +3694,7 @@ def build_q_contacts():
 </body>
 </html>
 '''
-    page = page_head("q-contacts", title, desc, "q/contacts-days-cost/", "og-contacts.png", f"콘택트렌즈 주 착용일 경계 질문 — 원데이 vs 한달용", root, ld) + "\n" + body
+    page = page_head("q-contacts", title, desc, "q/contacts-days-cost/", "og-q-contacts.png", f"콘택트렌즈 주 착용일 경계 질문 — 원데이 vs 한달용", root, ld) + "\n" + body
     out = BASE / "q" / "contacts-days-cost"
     out.mkdir(parents=True, exist_ok=True)
     (out / "index.html").write_text(page, encoding="utf-8")

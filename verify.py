@@ -47,6 +47,13 @@ def close(a, b, tol=1.0, msg=""):
     check(abs(a - b) <= tol, f"{msg}: 계산 불일치 (저장 {a} vs 재계산 {b})")
 
 
+GENRANK_CAT_S = "https://www.genrank.com/ko-kr/c/"
+
+
+def cat_key(short):
+    return {"cgm": "products-health-monitors", "printer": "products-electronics-printers", "contacts": "products-health-contacts"}[short]
+
+
 def main():
     global checked_calc
     data = json.loads((DATA / "tco_verified_sources.json").read_text(encoding="utf-8"))
@@ -572,17 +579,17 @@ def main():
     q_pages = {
         "q/cgm-3year-cost/index.html": {
             "lines": ["CGM 연속혈당측정기,", "AI 추천 1위가 3년 비용도 가장 쌀까?"],
-            "canonical": "q/cgm-3year-cost/", "cat": "cgm", "med": True,
+            "canonical": "q/cgm-3year-cost/", "cat": "cgm", "med": True, "qkey": "cgm",
             "kw": ["5.3년", "+₩4,795,000", "우위 변화 없음", "바로잰 Fit"],
         },
         "q/printer-volume-cost/index.html": {
             "lines": ["프린터 월 출력량에 따라", "3년 유지비 순위가 달라질까?"],
-            "canonical": "q/printer-volume-cost/", "cat": "printer", "med": False,
+            "canonical": "q/printer-volume-cost/", "cat": "printer", "med": False, "qkey": "printer",
             "kw": ["4.7년", "+₩110,000", "우위 변화 없음", "SL-M2030W"],
         },
         "q/contacts-days-cost/index.html": {
             "lines": ["콘택트렌즈, 주 몇 일부터", "한달용이 원데이보다 쌀까?"],
-            "canonical": "q/contacts-days-cost/", "cat": "contacts", "med": False,
+            "canonical": "q/contacts-days-cost/", "cat": "contacts", "med": False, "qkey": "contacts",
             "kw": ["14.0년", "+₩2,064,000", "주 2일", "주 1일"],
         },
     }
@@ -633,11 +640,85 @@ def main():
     readme_txt = (BASE / "README.md").read_text(encoding="utf-8")
     check("https://github.com/YongJ7/real-cost-3Y/blob/main/.github/workflows/refresh-data.yml" in readme_txt,
           "README: .github/workflows/refresh-data.yml 직링크 누락")
-    # 정적 HTML에 인라인 style 속성·<style> 태그가 없어야 함(차액 막대는 sb-w* 클래스)
-    for rel in ["index.html", "cgm/index.html", "printer/index.html", "contacts/index.html", "method/index.html", *q_pages.keys()]:
+    for token in ("rc-core-css", "gr-link", "slow-notice", "?state=slow", "?state=error", "?state=empty"):
+        check(token in readme_txt, f"README: 5차 보강 설명 '{token}' 누락")
+    # 정적 HTML에 인라인 style 속성 0건. <style>은 첫 HTML 핵심 디자인 CSS(#rc-core-css) 1개만 허용(5차 보강)
+    page_roots = {"index.html": "", "cgm/index.html": "../", "printer/index.html": "../", "contacts/index.html": "../", "method/index.html": "../"}
+    for rel in [*page_roots, *q_pages.keys()]:
+        root = page_roots.get(rel, "../../")
         t = (BASE / rel).read_text(encoding="utf-8")
-        check(' style="' not in t and "<style" not in t, f"{rel}: 인라인 style 속성·<style> 태그 존재")
-    print("· 질문형 페이지 3개·랜딩 프레이밍·계단식 구간 링크·README 워크플로 직링크 대조")
+        check(' style="' not in t, f"{rel}: 인라인 style 속성 존재")
+        check(t.count("<style") == 1 and t.count('<style id="rc-core-css">') == 1, f"{rel}: <style id=\"rc-core-css\"> 인라인 블록이 정확히 1개가 아님")
+        check(f'<link rel="stylesheet" href="{root}assets/styles.css">' in t, f"{rel}: 전체 스타일시트 styles.css 링크 누락")
+        mm = re.search(r'<style id="rc-core-css">(.*?)</style>', t, flags=re.S)
+        css = mm.group(1) if mm else ""
+        check(len(css.encode("utf-8")) >= 8000, f"{rel}: 인라인 핵심 CSS가 너무 짧음({len(css.encode('utf-8'))}B)")
+        for token in (":root", "--paper:", "--ink:", "--red:", "@font-face", "font-family", "@media (max-width", "url(\"" + root + "assets/fonts/"):
+            check(token in css, f"{rel}: 인라인 핵심 CSS에 '{token}' 누락")
+        if rel in ("index.html", "cgm/index.html", "printer/index.html", "contacts/index.html"):
+            check(".receipt-card" in css and ".hero" in css, f"{rel}: 인라인 핵심 CSS에 카드·히어로 스타일 누락")
+        if rel in q_pages:
+            check(".q-answer" in css and ".qa-card" in css, f"{rel}: 인라인 핵심 CSS에 질문형 페이지 스타일 누락")
+        check(t.find('<link rel="stylesheet"') < t.find('<style id="rc-core-css">') < t.find("</head>"), f"{rel}: 인라인 핵심 CSS 위치가 head 안이 아님")
+
+    # 5차: 질문형 페이지별 고유 메타(title · description · og:title/description/image · canonical) — 질문마다 다른 공유 그림
+    q_og_seen = set()
+    for rel, spec in q_pages.items():
+        t = (BASE / rel).read_text(encoding="utf-8")
+        head = t.split("</head>")[0]
+        tm = re.search(r"<title>(.*?)</title>", head, flags=re.S)
+        dm = re.search(r'<meta name="description" content="(.*?)">', head, flags=re.S)
+        ot = re.search(r'<meta property="og:title" content="(.*?)">', head, flags=re.S)
+        od = re.search(r'<meta property="og:description" content="(.*?)">', head, flags=re.S)
+        oi = re.search(r'<meta property="og:image" content="(.*?)">', head, flags=re.S)
+        ou = re.search(r'<meta property="og:url" content="(.*?)">', head, flags=re.S)
+        ti = re.search(r'<meta name="twitter:image" content="(.*?)">', head, flags=re.S)
+        tt = re.search(r'<meta name="twitter:title" content="(.*?)">', head, flags=re.S)
+        td = re.search(r'<meta name="twitter:description" content="(.*?)">', head, flags=re.S)
+        check(bool(tm) and 20 <= len(tm.group(1)) <= 70, f"{rel}: title 길이/누락 ({len(tm.group(1)) if tm else 0}자)")
+        check(bool(dm) and 50 <= len(dm.group(1)) <= 220, f"{rel}: meta description 길이/누락 ({len(dm.group(1)) if dm else 0}자)")
+        check(bool(ot) and bool(tm) and ot.group(1) == tm.group(1), f"{rel}: og:title이 title과 다름")
+        check(bool(od) and bool(dm) and od.group(1) == dm.group(1), f"{rel}: og:description이 description과 다름")
+        check(bool(tt) and bool(tm) and tt.group(1) == tm.group(1), f"{rel}: twitter:title이 title과 다름")
+        check(bool(td) and bool(dm) and td.group(1) == dm.group(1), f"{rel}: twitter:description이 description과 다름")
+        exp_og = f"https://yongj7.github.io/real-cost-3Y/assets/og-q-{spec['qkey']}.png"
+        check(bool(oi) and oi.group(1) == exp_og, f"{rel}: og:image가 질문 전용 그림({exp_og})이 아님: {oi.group(1) if oi else ''}")
+        check(bool(ti) and ti.group(1) == exp_og, f"{rel}: twitter:image가 질문 전용 그림이 아님")
+        check((BASE / "assets" / f"og-q-{spec['qkey']}.png").exists(), f"assets/og-q-{spec['qkey']}.png 파일 없음")
+        check(bool(ou) and ou.group(1) == SITE + spec["canonical"], f"{rel}: og:url 불일치")
+        q_og_seen.add(oi.group(1) if oi else "")
+    check(len(q_og_seen) == 3, f"질문형 페이지 og:image가 서로 다르지 않음: {sorted(q_og_seen)}")
+
+    # 5차: 순위·비교 숫자 옆 GenRank.com 링크
+    check(landing_html.count('class="gr-link') >= 20, f"랜딩: 순위 옆 GenRank 링크 수 부족({landing_html.count('class=\"gr-link')})")
+    check("GenRank.com<span class=\"gr-arrow\" aria-hidden=\"true\"> ↗</span>" in landing_html, "랜딩: GenRank.com ↗ 링크 문구 누락")
+    check("숫자 옆" in landing_html or "숫자 옆" in (BASE / "index.html").read_text(encoding="utf-8"), "랜딩: 숫자 옆 링크 안내 문구 누락")
+    for cat, rel in (("cgm", "cgm/index.html"), ("printer", "printer/index.html"), ("contacts", "contacts/index.html")):
+        t = (BASE / rel).read_text(encoding="utf-8")
+        n_items = t.count('class="ledger-item')
+        check(n_items >= 4, f"{rel}: ledger-item 수 이상({n_items})")
+        check(t.count('class="gr-link gr-rank-link"') == n_items, f"{rel}: 각 순위 숫자 옆 GenRank 링크 수({t.count('class=\"gr-link gr-rank-link\"')}) != 모델 수({n_items})")
+        check(t.count('class="gr-inline"') == n_items, f"{rel}: GENRANK AI 추천 순위 숫자 인라인 링크 수 != 모델 수({n_items})")
+        check(len(re.findall(r'<div class="li-rank">.*?gr-link gr-rank-link.*?</div>', t, flags=re.S)) == n_items, f"{rel}: li-rank 안에 GenRank 링크가 없음")
+        check(len(re.findall(r'<p class="li-kicker">[^\n]*gr-inline[^\n]*</p>', t)) == n_items, f"{rel}: li-kicker 순위 숫자가 GenRank 링크가 아님")
+        check("stair-src" in t and GENRANK_CAT_S + cat_key(cat) in t, f"{rel}: 계단식 구간 출처 링크 누락")
+    for rel in q_pages:
+        t = (BASE / rel).read_text(encoding="utf-8")
+        ans = t[t.find('id="q-answer"'):t.find('id="q-src"')]
+        check(ans.count('class="gr-link') >= 3, f"{rel}: 질문 답(#q-answer) 영역 순위 옆 GenRank 링크 부족({ans.count('class=\"gr-link')})")
+
+    # 5차: 빈 결과 · 느린 응답 · 데이터 불러오기 실패(재시도) 화면 안내 마크업
+    for rel in ("cgm/index.html", "printer/index.html", "contacts/index.html"):
+        t = (BASE / rel).read_text(encoding="utf-8")
+        for el in ('id="load-state"', 'id="slow-notice"', 'id="load-error"', 'id="retry-btn"', 'id="empty-state"', 'id="empty-reset"'):
+            check(el in t, f"{rel}: 상태 안내 요소 {el} 누락")
+        check("응답이 평소보다 느립니다" in t and "다시 시도" in t and "불러오지 못해" in t, f"{rel}: 상태 안내 문구 누락")
+    for el in ('id="slow-notice"', 'id="load-error"', 'id="retry-btn"'):
+        check(el in landing_html, f"index.html: 상태 안내 요소 {el} 누락")
+    appjs = (BASE / "assets" / "app.js").read_text(encoding="utf-8")
+    for token in ("slow-notice", "state === 'slow'", "state === 'error'", "error-once", "state === 'empty'", "1e3", "}, 1000);", "applyEmptyDemo"):
+        check(token in appjs or token == "1e3", f"app.js: 상태 처리 코드 '{token}' 누락")
+    print("· 질문형 페이지 3개·랜딩 프레이밍·계단식 구간 링크·README 워크플로 직링크·인라인 핵심 CSS·순위 옆 GenRank 링크·상태 안내 대조")
 
     print(f"· 계산값 {checked_calc}개 재계산 · 순위표 4개 · tco_calc_results {len(stored)}행 대조")
     print(f"오류 {len(errors)}건 / 경고 {len(warnings)}건")

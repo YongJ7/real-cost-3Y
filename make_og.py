@@ -350,7 +350,35 @@ def main():
         ["AI 1위 원데이 아큐브 오아시스 ₩2,628,000", "→ 진짜 1위 한달용 아큐브 비타 ₩564,000"],
         "contacts",
     )
-    for n in ("og-image.png", "og-cgm.png", "og-printer.png", "og-contacts.png"):
+    # 5차 보강: 질문형 페이지 3개 전용 공유 그림(og:image) — 질문별로 다른 그림을 쓴다
+    build_cat(
+        "q-cgm",
+        "QUESTION · CGM 3년 비용 · GenRank 2026-12-27 주차",
+        ["CGM, AI 추천 1위가", "3년 비용도 쌀까?"],
+        60,
+        ["AI 1위 덱스콤 G7 ₩11,000,000", "→ 진짜 1위 케어센스 에어 ₩6,205,000 (+₩4,795,000)"],
+        "cgm",
+        ["1·2·3년 × 단품/꾸러미 6조건 모두 우위 변화 없음 · 같은 예산이면 5.3년", "출처: GenRank.com (한국 인덱스 · 2026-12-27 주차)"],
+    )
+    build_cat(
+        "q-printer",
+        "QUESTION · 프린터 월 출력량별 3년 유지비 · GenRank 2026-12-27 주차",
+        ["프린터, 월 출력량에 따라", "3년 유지비 순위가 달라질까?"],
+        50,
+        ["월 100장: 캐논 PIXMA G3910 ₩189,000", "vs 브라더 DCP-T730DW ₩299,000 (+₩110,000)"],
+        "printer",
+        ["월 50~500장 8개 지점 모두 G3910 1위 · 같은 예산이면 4.7년", "출처: GenRank.com (한국 인덱스 · 2026-12-27 주차)"],
+    )
+    build_cat(
+        "q-contacts",
+        "QUESTION · 콘택트렌즈 주 착용일 경계 · GenRank 2026-12-27 주차",
+        ["콘택트렌즈, 주 몇 일부터", "한달용이 원데이보다 쌀까?"],
+        48,
+        ["관리액 포함 시 경계 주 2일", "주 1일 원데이 ₩396,000 vs 한달용 ₩564,000"],
+        "contacts",
+        ["30매 팩 올림 · 관리액 제외 시 주 1일부터 · 같은 예산이면 14.0년", "출처: GenRank.com (한국 인덱스 · 2026-12-27 주차)"],
+    )
+    for n in ("og-image.png", "og-cgm.png", "og-printer.png", "og-contacts.png", "og-q-cgm.png", "og-q-printer.png", "og-q-contacts.png"):
         p = OUT / n
         print(f"{n}: {p.stat().st_size:,} bytes")
 

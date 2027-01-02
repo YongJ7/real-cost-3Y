@@ -3,6 +3,7 @@
    팔레트: 미색 열전사 영수증 용지 · 먹색 잉크 · 빨간 도장
    ========================================================================== */
 
+/* rc:core:start base-typography */
 @font-face {
   font-family: "RC Serif";
   src: url("fonts/noto-serif-sub.woff2") format("woff2");
@@ -156,7 +157,9 @@ output,
   font-feature-settings: "tnum" 1;
   letter-spacing: -0.01em;
 }
+/* rc:core:end base-typography */
 
+/* rc:core:start header */
 /* ==========================================================================
    헤더 / 내비 / 출처 띠
    ========================================================================== */
@@ -224,7 +227,9 @@ output,
 .source-strip a {
   color: var(--ink);
 }
+/* rc:core:end header */
 
+/* rc:core:start paper */
 /* ==========================================================================
    영수증 종이 (.paper) — 위아래 톱니 절취선
    ========================================================================== */
@@ -297,7 +302,9 @@ output,
   color: var(--ink-soft);
   text-align: center;
 }
+/* rc:core:end paper */
 
+/* rc:core:start stamp */
 /* ---------- 도장 · 배지 ---------- */
 .stamp {
   display: inline-block;
@@ -349,7 +356,9 @@ output,
 .badge-unverified[hidden] {
   display: none;
 }
+/* rc:core:end stamp */
 
+/* rc:core:start hero */
 /* ==========================================================================
    메인 히어로
    ========================================================================== */
@@ -417,7 +426,9 @@ output,
   padding-left: 0;
   border-left: 0;
 }
+/* rc:core:end hero */
 
+/* rc:core:start section */
 /* ==========================================================================
    섹션 공통
    ========================================================================== */
@@ -465,7 +476,9 @@ output,
 .more-link:hover {
   border-bottom-color: var(--red);
 }
+/* rc:core:end section */
 
+/* rc:core:start receipts-card */
 /* ==========================================================================
    랜딩: 세 장의 영수증
    ========================================================================== */
@@ -593,6 +606,7 @@ output,
   color: var(--ink-faint);
   line-height: 1.5;
 }
+/* rc:core:end receipts-card */
 
 /* ==========================================================================
    랜딩: 카테고리 목록 · 계산 단계
@@ -699,6 +713,7 @@ output,
   align-items: start;
 }
 
+/* rc:core:start notice */
 /* ---------- 안내 박스 ---------- */
 .notice {
   background: var(--paper);
@@ -747,6 +762,7 @@ output,
 .notice .fine + .fine {
   margin-top: 6px;
 }
+/* rc:core:end notice */
 
 /* ==========================================================================
    상세 페이지: 히어로 · 레이아웃
@@ -932,6 +948,7 @@ input[type="range"]:focus-visible {
   gap: 8px;
   margin-top: 10px;
 }
+/* rc:core:start buttons */
 .btn,
 .preset {
   font-family: var(--font-mono);
@@ -981,6 +998,7 @@ input[type="range"]:focus-visible {
   color: var(--red);
   word-break: break-all;
 }
+/* rc:core:end buttons */
 
 /* 토글 스위치 */
 .switch {
@@ -1653,6 +1671,7 @@ input[type="range"]:focus-visible {
   color: var(--ink);
 }
 
+/* rc:core:start footer */
 /* ==========================================================================
    푸터
    ========================================================================== */
@@ -1684,7 +1703,9 @@ input[type="range"]:focus-visible {
 noscript .notice {
   margin-top: 16px;
 }
+/* rc:core:end footer */
 
+/* rc:core:start responsive-base */
 /* ==========================================================================
    반응형
    ========================================================================== */
@@ -1877,13 +1898,16 @@ noscript .notice {
     grid-template-columns: 34px minmax(0, 1fr);
   }
 }
+/* rc:core:end responsive-base */
 
 /* ==========================================================================
    3차 보강: 첫 화면 빠른 계산 · 저장한 비교 · 주간 변동 · 실행 CTA · 상태 안내
    ========================================================================== */
+/* rc:core:start hidden */
 [hidden] {
   display: none !important;
 }
+/* rc:core:end hidden */
 
 /* 주간 변동 배지 */
 .mv-badge {
@@ -2294,6 +2318,7 @@ noscript .notice {
   flex: 1 1 auto;
 }
 
+/* rc:core:start states */
 /* 로딩 스켈레톤 · 오류 · 빈 필터 결과
    스켈레톤은 JS가 실행된 경우(html.js)에만 보인다 — JS가 꺼져 있으면 이 CSS만으로 숨겨진다. */
 .load-state {
@@ -2387,10 +2412,12 @@ noscript .notice {
   font-size: 13.5px;
   color: var(--ink-soft);
 }
+/* rc:core:end states */
 
 /* ==========================================================================
    4차 마이크로 다듬기: 가정 한 줄 · 대표 차액 · CGM 한정 훅 · 의료기기 안내
    ========================================================================== */
+/* rc:core:start hero-diff */
 /* 랜딩 히어로: AI 1위 vs 진짜 1위 대표 차액 숫자 */
 .hero-diff {
   margin-top: 22px;
@@ -2449,7 +2476,9 @@ noscript .notice {
 .hd-others .hd-amt {
   white-space: nowrap;
 }
+/* rc:core:end hero-diff */
 
+/* rc:core:start rc-extras */
 /* 랜딩 영수증 카드: 통째 클릭(rc-hit) + 가정 한 줄 + CGM 한정 훅 + 의료기기 안내 */
 .receipt-card {
   position: relative;
@@ -2503,7 +2532,9 @@ noscript .notice {
   line-height: 1.5;
   color: var(--ink-faint);
 }
+/* rc:core:end rc-extras */
 
+/* rc:core:start detail-top */
 /* 상세 페이지 상단: 훅 한 줄 · 가정 한 줄 · 의료기기 안내 */
 .hook-line {
   display: inline-block;
@@ -2577,6 +2608,7 @@ noscript .notice {
     padding: 7px 10px;
   }
 }
+/* rc:core:end detail-top */
 
 @media (max-width: 860px) {
   .quick-row {
@@ -2622,6 +2654,7 @@ noscript .notice {
   max-width: 320px;
 }
 
+/* rc:core:start this-week */
 /* 이번 주 바뀐 것 (히어로 상단 고정 카드) */
 .this-week-box {
   margin-top: 18px;
@@ -2730,6 +2763,7 @@ noscript .notice {
   line-height: 1.7;
   color: var(--ink-faint);
 }
+/* rc:core:end this-week */
 
 /* 저장 조건 변동 이력 */
 .history-box {
@@ -2939,6 +2973,7 @@ noscript .notice {
 /* ==========================================================================
    4차+ 보강 (2027-01-01) — 질문형 프레이밍 · same_budget · 계단식 우위 구간 · 질문형 페이지
    ========================================================================== */
+/* rc:core:start hero-budget */
 /* 랜딩 히어로: 질문형 훅 + same_budget_years 스트립 (첫 화면 안에 '이번 주 바뀐 것'까지 유지) */
 .hero {
   padding-top: 26px;
@@ -3012,7 +3047,9 @@ noscript .notice {
   line-height: 1.5;
   color: var(--ink-faint);
 }
+/* rc:core:end hero-budget */
 
+/* rc:core:start qs-cards */
 /* 랜딩: 질문형 페이지 3개 카드 */
 .qs-list {
   display: grid;
@@ -3057,6 +3094,7 @@ noscript .notice {
   font-weight: 700;
   color: var(--red);
 }
+/* rc:core:end qs-cards */
 
 /* 계단식 비용 우위 구간 (상세 페이지 · 질문형 페이지 공용) */
 .stair-box {
@@ -3262,6 +3300,7 @@ noscript .notice {
 .sb-w95 { width: 95%; }
 .sb-w100 { width: 100%; }
 
+/* rc:core:start q-pages */
 /* 질문형 개별 페이지 — 첫 화면 4요소(질문 H1 · 조건 칩 · A vs B 답 · 출처/미확인) */
 .q-page {
   padding-bottom: 18px;
@@ -3496,3 +3535,108 @@ noscript .notice {
     font-size: 17px;
   }
 }
+/* rc:core:end q-pages */
+
+/* ==========================================================================
+   5차 보강 (2027-01-02) — 순위 숫자 옆 GenRank.com 링크 · 느린 응답 안내 배너
+   ========================================================================== */
+/* rc:core:start gr-link */
+.gr-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.35;
+  letter-spacing: 0;
+  color: var(--ink-faint);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+.gr-link:hover {
+  color: var(--red);
+  text-decoration-thickness: 2px;
+}
+.gr-link .gr-arrow {
+  font-size: 10.5px;
+  line-height: 1;
+}
+.gr-inline {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+.gr-inline:hover {
+  color: var(--red);
+}
+.gr-link.gr-rank-link {
+  margin-top: 2px;
+  font-size: 10.5px;
+}
+.gr-link.gr-mini {
+  font-size: 10.5px;
+}
+.gr-link + .gr-link {
+  margin-left: 6px;
+}
+.hd-label .gr-link,
+.hd-amt .gr-link,
+.hb-item .gr-link,
+.tw-move .gr-link,
+.rc-label .gr-link,
+.qa-tag .gr-link,
+.qa-diff .gr-link,
+.quick-res .gr-link,
+.stair-src .gr-link,
+.li-kicker .gr-inline {
+  margin-left: 4px;
+}
+.stair-src {
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+.gr-legend {
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: var(--ink-faint);
+}
+/* rc:core:end gr-link */
+
+/* rc:core:start slow-notice */
+.slow-notice {
+  border-style: dashed;
+  border-color: var(--ink-soft);
+  border-left-color: var(--ink);
+  border-left-style: solid;
+}
+.slow-notice .notice-title::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--ink);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: rc-spin 0.9s linear infinite;
+}
+@keyframes rc-spin {
+  to { transform: rotate(360deg); }
+}
+.state-hint {
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--ink-faint);
+}
+/* rc:core:end slow-notice */

@@ -158,6 +158,12 @@
       });
     });
   };
+  RC3.grLink = function (url, catLabel) {
+    if (!url) return '';
+    return '<a class="gr-link gr-mini" href="' + escAttr(url) + '" target="_blank" rel="noopener noreferrer" '
+      + 'aria-label="GenRank.com ' + escAttr(catLabel || '') + ' 순위 페이지 새 창에서 열기">GenRank.com'
+      + '<span class="gr-arrow" aria-hidden="true"> \u2197</span></a>';
+  };
   RC3.qs = function (sel, root) { return (root || document).querySelector(sel); };
   RC3.qsa = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
   RC3.setRank = function (item, pos) {
@@ -1230,7 +1236,7 @@
         + '<span class="tw-delta">' + deltaText(x.d) + '</span>'
         + '<b class="tw-model">' + escHtml(nm) + '</b>'
         + '<span class="tw-ranks">' + m.prevRank + '위 \u2192 ' + m.genrankRank + '위</span>'
-        + '<span class="tw-cat">' + label[x.cat] + '</span></li>';
+        + '<span class="tw-cat">' + label[x.cat] + ' ' + RC3.grLink(data[x.cat].genrankUrl, label[x.cat]) + '</span></li>';
     });
     list.innerHTML = html;
     var none = document.getElementById('tw-none');
@@ -1290,31 +1296,31 @@
       var el = document.getElementById(id);
       if (el) el.innerHTML = html;
     }
-    function quickResultHtml(s) {
+    function quickResultHtml(s, catUrl, catLabel) {
       var txt = '진짜 1위 <b>' + escHtml(s.winner.m.label) + ' ' + RC3.krw(s.winner.r.cost) + '</b>';
       if (s.aiPos > 0) {
         txt += ' \u00B7 AI 1위 ' + escHtml(s.ai.m.label) + ' ' + RC3.krw(s.ai.r.cost) + '보다 <b>+' + RC3.krw(s.ai.r.cost - s.winner.r.cost) + '</b>';
       } else {
         txt += ' \u00B7 AI 1위와 동일';
       }
-      return txt;
+      return txt + ' ' + RC3.grLink(catUrl, catLabel);
     }
     function renderQuick() {
       var sc = cgmSummary(data.cgm, st.cgm.y, st.cgm.bundle);
       setText('q-cgm-year-out', st.cgm.y + '년');
-      setText('q-cgm-res', quickResultHtml(sc));
+      setText('q-cgm-res', quickResultHtml(sc, data.cgm.genrankUrl, 'CGM'));
       var g1 = document.getElementById('q-cgm-go');
       if (g1) g1.setAttribute('href', 'cgm/?' + sc.query);
 
       var sp = printerSummary(data.printer, st.printer.m, st.printer.inc);
       setText('q-prn-monthly-out', '월 ' + RC3.fmt(st.printer.m) + '장');
-      setText('q-prn-res', quickResultHtml(sp));
+      setText('q-prn-res', quickResultHtml(sp, data.printer.genrankUrl, '프린터'));
       var g2 = document.getElementById('q-prn-go');
       if (g2) g2.setAttribute('href', 'printer/?' + sp.query);
 
       var sl = contactsSummary(data.contacts, st.contacts.w, st.contacts.y, st.contacts.sol, st.contacts.b90);
       setText('q-len-w-out', '주 ' + st.contacts.w + '일');
-      setText('q-len-res', quickResultHtml(sl));
+      setText('q-len-res', quickResultHtml(sl, data.contacts.genrankUrl, '콘택트렌즈'));
       var g3 = document.getElementById('q-len-go');
       if (g3) g3.setAttribute('href', 'contacts/?' + sl.query);
     }
@@ -1391,7 +1397,12 @@
   };
 
   /* ==========================================================================
-     부팅 — 로딩 스켈레톤 · 오류 안내+재시도 · 정적 영수증 폴백 유지
+     부팅 — 로딩 스켈레톤 · 느린 응답 안내 · 오류 안내+재시도 · 빈 결과 · 정적 영수증 폴백 유지
+     상태 강제 확인용: 주소 뒤 ?state=slow | error | error-once | empty
+       slow       데이터 초기화를 2.6초 늦춰 1초 뒤 #slow-notice(느린 응답 안내)를 띄운다
+       error      데이터 읽기 실패를 흉내 내 #load-error(재시도 버튼)를 띄운다
+       error-once 첫 시도만 실패하고 [다시 시도]를 누르면 정상 초기화된다
+       empty      모델 이름 필터에 없는 이름을 넣어 빈 결과 안내(#empty-state)를 띄운다
      ========================================================================== */
   function boot() {
     var page = document.body.getAttribute('data-page');
@@ -1399,17 +1410,39 @@
     var loadState = document.getElementById('load-state');
     var errBox = document.getElementById('load-error');
     var errText = document.getElementById('load-error-text');
+    var slowBox = document.getElementById('slow-notice');
     var retry = document.getElementById('retry-btn');
     var tries = 0;
+    var state = '';
+    try { state = (new URLSearchParams(location.search).get('state') || '').toLowerCase(); } catch (e) { state = ''; }
+    var slowTimer = null;
 
-    function hideLoad() { if (loadState) loadState.hidden = true; }
+    function hideLoad() {
+      if (loadState) loadState.hidden = true;
+      if (slowBox) slowBox.hidden = true;
+      if (slowTimer) { window.clearTimeout(slowTimer); slowTimer = null; }
+    }
+
+    function applyEmptyDemo() {
+      var input = document.getElementById('model-filter');
+      if (!input) return;
+      input.value = '없는모델xyz';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
 
     function run() {
       if (loadState) loadState.hidden = false;
       if (errBox) errBox.hidden = true;
+      if (slowBox) slowBox.hidden = true;
+      /* 로딩이 1초를 넘기면 '응답이 평소보다 느립니다' 배너를 켠다(정상 속도면 바로 끝나 안 보인다) */
+      slowTimer = window.setTimeout(function () {
+        if (slowBox && (!loadState || !loadState.hidden)) slowBox.hidden = false;
+      }, 1000);
+      var delay = state === 'slow' ? 2600 : 0;
       /* 데이터 파싱·초기화는 다음 틱에: 느린 기기에서 로딩 스켈레톤이 먼저 보인다 */
       window.setTimeout(function () {
         try {
+          if (state === 'error' || (state === 'error-once' && tries === 0)) throw new Error('simulated data load failure (?state=' + state + ')');
           if (page === 'method' || page.indexOf('q-') === 0) { hideLoad(); return; }
           var data = RC3.readData();
           if (!data) throw new Error('no data');
@@ -1425,15 +1458,16 @@
             else if (page === 'contacts') initContacts(data);
           }
           hideLoad();
+          if (state === 'empty') applyEmptyDemo();
         } catch (e) {
           hideLoad();
-          var msg = '영수증 데이터를 불러오지 못해 기본 조건(정적 영수증)을 그대로 보여드립니다.';
+          var msg = 'GenRank 순위·가격 데이터(JSON)를 불러오지 못해 기본 조건(정적 영수증)을 그대로 보여드립니다.';
           if (tries > 0) msg += ' 다시 시도 ' + tries + '회 실패 \u2014 잠시 후 페이지를 새로고침해 주세요.';
           else msg += ' 아래 [다시 시도]\uB97C \uB20C\uB7EC \uB2E4\uC2DC \uBD88\uB7EC\uC640 \uBCF4\uC138\uC694.';
           if (errBox) errBox.hidden = false;
           if (errText) errText.textContent = msg;
         }
-      }, 0);
+      }, delay);
     }
     if (retry) retry.addEventListener('click', function () { tries++; run(); });
     run();
